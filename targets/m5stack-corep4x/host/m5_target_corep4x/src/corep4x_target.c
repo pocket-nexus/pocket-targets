@@ -24,9 +24,13 @@ size_t m5_target_corep4x_contacts(uint16_t *xs, uint16_t *ys, size_t max) {
       count == 0)
     return 0;
   for (uint8_t i = 0; i < count; i++) {
-    /* ST7102 panel is mounted upside-down (180 degrees). */
-    xs[i] = (uint16_t)(M5_COREP4X_LCD_WIDTH - 1 - points[i].x);
-    ys[i] = (uint16_t)(M5_COREP4X_LCD_HEIGHT - 1 - points[i].y);
+    /* Net mapping matches M5CoreP4X-UserDemo (driver mirror + 180-deg rotation). */
+    xs[i] = points[i].x > 0 ? (uint16_t)(points[i].x - 1) : 0;
+    ys[i] = points[i].y > 0 ? (uint16_t)(points[i].y - 1) : 0;
+    if (xs[i] >= M5_COREP4X_LCD_WIDTH)
+      xs[i] = M5_COREP4X_LCD_WIDTH - 1;
+    if (ys[i] >= M5_COREP4X_LCD_HEIGHT)
+      ys[i] = M5_COREP4X_LCD_HEIGHT - 1;
   }
   return count;
 }
