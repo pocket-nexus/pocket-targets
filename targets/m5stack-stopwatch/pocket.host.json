@@ -16,6 +16,6 @@
   "capabilities": ["input.buttons", "input.touch", "text.glyphs.baked"],
   "bytecode": {
     "engine": "esp-idf-quickjs-ng-0.14.0",
-    "source": "drop"
+    "source": "keep"
   }
 }
