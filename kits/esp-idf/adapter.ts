@@ -17,6 +17,7 @@ import type {
   RuntimeBuildContext,
 } from "@pocketjs/framework/host-config";
 import {
+  collectAssets,
   collectBridgeSchema,
   collectCapabilities,
   collectModuleEnv,
@@ -29,6 +30,7 @@ import {
   type AutolinkOptions,
   type ComposableHostTarget,
   type ModuleBridgeSpec,
+  type ModulePakAssetBaker,
   type PocketNativeModule,
 } from "../../core/index.ts";
 import { generateAotWorkspace } from "./aot-gen.ts";
@@ -486,12 +488,14 @@ function buildTargetInternal(
     },
   };
 
-  const baseTarget: PocketHostTarget = {
+  const moduleAssets = collectAssets(resolvedModules);
+  const baseTarget: PocketHostTarget & { readonly assets?: readonly ModulePakAssetBaker[] } = {
     kind: "pocket-host-target/1",
     host: effectiveHost,
     title: `${spec.title} (${state.mode.toUpperCase()})`,
     root: spec.root,
     build,
+    ...(moduleAssets.length ? { assets: moduleAssets } : {}),
   };
 
   const compose = (options: ComposeEspIdfOptions): ComposableHostTarget<ComposeEspIdfOptions> => {

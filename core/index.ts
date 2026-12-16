@@ -1,5 +1,6 @@
 export {
   POCKET_NATIVE_MODULE_KIND,
+  collectAssets,
   collectBridgeSchema,
   collectCapabilities,
   collectModuleEnv,
@@ -14,6 +15,9 @@ export {
   type EspIdfModuleSpec,
   type ModuleBridgeSpec,
   type ModuleHooks,
+  type ModulePakAssetBaker,
+  type ModulePakAssetContext,
+  type ModulePakAssetInput,
   type NativeModuleInput,
   type NativePlatformKind,
   type PocketNativeModule,

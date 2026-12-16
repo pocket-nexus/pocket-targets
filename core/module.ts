@@ -136,6 +136,29 @@ export interface CargoModuleSpec {
   readonly features?: readonly string[];
 }
 
+/** One binary asset entry emitted by a build-time `.pak` asset baker. */
+export interface ModulePakAssetInput {
+  readonly key: string;
+  readonly data: Uint8Array;
+}
+
+/** Build context passed to a module's `.pak` asset baker during compilation. */
+export interface ModulePakAssetContext {
+  readonly appDirectory: string;
+  readonly configDirectory: string;
+  readonly projectRoot: string;
+  readonly target?: string;
+  readonly rasterDensity: number;
+  addInput(path: string): void;
+  addOptionalInput(path: string): void;
+  addModuleInputs(files: readonly string[], root?: string): Promise<void>;
+}
+
+/** Build-time hook that generates custom binary entries packed into `<app>.pak`. */
+export type ModulePakAssetBaker = (
+  context: ModulePakAssetContext,
+) => readonly ModulePakAssetInput[] | Promise<readonly ModulePakAssetInput[]>;
+
 export interface NativeModuleInput {
   readonly id: string;
   readonly root: string;
@@ -143,6 +166,8 @@ export interface NativeModuleInput {
   readonly depends?: readonly PocketNativeModule[];
   /** PocketJS host contract capabilities contributed by this module (e.g. `"ui.mote"`). */
   readonly capabilities?: readonly string[];
+  /** Build-time `.pak` asset bakers contributed by this module (e.g. 3D scene or Live2D packers). */
+  readonly assets?: readonly ModulePakAssetBaker[];
   readonly hooks?: ModuleHooks;
   readonly bridge?: ModuleBridgeSpec;
   readonly espIdf?: EspIdfModuleSpec;
@@ -198,6 +223,13 @@ export function defineNativeModule(input: NativeModuleInput): PocketNativeModule
     for (const dep of input.depends) {
       if (!isNativeModule(dep)) {
         throw new TypeError(`native module "${input.id}" depends on an invalid module entry`);
+      }
+    }
+  }
+  if (input.assets) {
+    for (const baker of input.assets) {
+      if (typeof baker !== "function") {
+        throw new TypeError(`native module "${input.id}" assets must contain baker functions`);
       }
     }
   }
@@ -338,6 +370,23 @@ export function collectCapabilities(modules: readonly PocketNativeModule[]): rea
       if (!seen.has(cap)) {
         seen.add(cap);
         out.push(cap);
+      }
+    }
+  }
+  return out;
+}
+
+/** Collect deduplicated build-time `.pak` asset bakers contributed by composed modules. */
+export function collectAssets(
+  modules: readonly PocketNativeModule[],
+): readonly ModulePakAssetBaker[] {
+  const seen = new Set<ModulePakAssetBaker>();
+  const out: ModulePakAssetBaker[] = [];
+  for (const mod of modules) {
+    for (const baker of mod.assets ?? []) {
+      if (!seen.has(baker)) {
+        seen.add(baker);
+        out.push(baker);
       }
     }
   }

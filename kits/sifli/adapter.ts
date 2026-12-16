@@ -21,6 +21,7 @@ import type {
   RuntimeBuildContext,
 } from "@pocketjs/framework/host-config";
 import {
+  collectAssets,
   collectCapabilities,
   collectModuleEnv,
   generateAutolinkArtifacts,
@@ -30,6 +31,7 @@ import {
   writeFileIfChanged,
   type AutolinkOptions,
   type ComposableHostTarget,
+  type ModulePakAssetBaker,
   type PocketNativeModule,
 } from "../../core/index.ts";
 import { deploySifliBuild } from "./flash.ts";
@@ -435,12 +437,14 @@ function buildSifliTargetInternal(
     },
   };
 
-  const baseTarget: PocketHostTarget = {
+  const moduleAssets = collectAssets(resolvedModules);
+  const baseTarget: PocketHostTarget & { readonly assets?: readonly ModulePakAssetBaker[] } = {
     kind: "pocket-host-target/1",
     host: effectiveHost,
     title: `${spec.title} (SiFli)`,
     root: spec.root,
     build,
+    ...(moduleAssets.length ? { assets: moduleAssets } : {}),
   };
 
   const compose = (options: ComposeSifliOptions): ComposableHostTarget<ComposeSifliOptions> =>

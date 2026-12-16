@@ -44,10 +44,12 @@ describe("SiFli composable board target & cross-platform hooks", () => {
   test("composing a module with capabilities + onGuestReady/beforePresent derives host JSON and stages SiFli SCons project", () => {
     const tmp = mkdtempSync(join(tmpdir(), "pocket-targets-sifli-"));
     try {
+      const bakeAssets = () => [{ key: "mote:demo", data: new Uint8Array([1, 2, 3]) }];
       const fakeMote = defineNativeModule({
         id: "mote-3d",
         root: tmp,
         capabilities: ["ui.mote"],
+        assets: [bakeAssets],
         hooks: {
           headers: ["mote_plugin.h"],
           onGuestReady: "mote_on_guest_ready",
@@ -68,6 +70,7 @@ describe("SiFli composable board target & cross-platform hooks", () => {
 
       // Derived host JSON includes ui.mote without mutating the base file
       expect(composed.host).not.toBe(sifliSf32lb57MosaicoX.host);
+      expect((composed as { assets?: readonly unknown[] }).assets).toEqual([bakeAssets]);
       const derivedHost = JSON.parse(readFileSync(composed.host, "utf8")) as {
         id: string;
         capabilities: string[];
@@ -76,8 +79,9 @@ describe("SiFli composable board target & cross-platform hooks", () => {
       expect(derivedHost.capabilities).toContain("ui.mote");
       expect(derivedHost.capabilities).toContain("input.touch");
 
-      // Also verify ESP-IDF target merges module capabilities cleanly
+      // Also verify ESP-IDF target merges module capabilities and assets cleanly
       const swComposed = m5stackStopwatch.compose({ modules: [fakeMote] });
+      expect((swComposed as { assets?: readonly unknown[] }).assets).toEqual([bakeAssets]);
       const swHost = JSON.parse(readFileSync(swComposed.host, "utf8")) as {
         capabilities: string[];
       };
