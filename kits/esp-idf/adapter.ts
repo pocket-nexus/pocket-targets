@@ -432,7 +432,7 @@ function buildTargetInternal(
       if (Bun.which("idf.py") && process.env.IDF_PATH) {
         await context.run(["idf.py", ...idfArgs], {
           cwd: staged.projectDir,
-          env: { POCKETJS_ROOT: pocketjsRoot },
+          env: { POCKETJS_ROOT: pocketjsRoot, PYTHONDONTWRITEBYTECODE: "1" },
         });
       } else {
         const idfPath = resolveIdfPath();
@@ -451,7 +451,11 @@ function buildTargetInternal(
           ],
           {
             cwd: staged.projectDir,
-            env: { POCKETJS_ROOT: pocketjsRoot, POCKET_IDF_ROOT: idfPath },
+            env: {
+              POCKETJS_ROOT: pocketjsRoot,
+              POCKET_IDF_ROOT: idfPath,
+              PYTHONDONTWRITEBYTECODE: "1",
+            },
           },
         );
       }

@@ -142,7 +142,7 @@ export async function mergeEspIdfBinary(
     info.flashSize,
     ...info.segments.flatMap((s) => [s.offset, s.file]),
   ];
-  await context.run(cmd, { cwd: idfBuildDir });
+  await context.run(cmd, { cwd: idfBuildDir, env: { PYTHONDONTWRITEBYTECODE: "1" } });
 }
 
 /** Flash an ESP-IDF build produced by `kits/esp-idf/adapter.ts`. */
@@ -182,5 +182,5 @@ export async function deployEspIdfBuild(
     console.log(`dry-run: ${fullCommand.join(" ")}`);
     return;
   }
-  await context.run(fullCommand, { cwd: idfBuildDir });
+  await context.run(fullCommand, { cwd: idfBuildDir, env: { PYTHONDONTWRITEBYTECODE: "1" } });
 }
