@@ -1,0 +1,28 @@
+{
+  "format": "pocket-host/2",
+  "id": "m5stack-tab5",
+  "platform": "esp-idf",
+  "form": "takeover",
+  "cadences": [60, 30],
+  "display": {
+    "logicalViewports": [[640, 360]],
+    "presentations": ["native", "integer-fit"],
+    "rasterDensity": 2,
+    "animation": "repaint"
+  },
+  "panel": {
+    "primary": [1280, 720]
+  },
+  "capabilities": [
+    "input.touch",
+    "text.glyphs.baked"
+  ],
+  "limits": {
+    "packageBytes": 8388544,
+    "heapBytes": 25165824
+  },
+  "input": {
+    "touchContacts": 5,
+    "coordinateBits": 10
+  }
+}

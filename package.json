@@ -1,0 +1,23 @@
+{
+  "name": "@pocket-nexus/boards",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "description": "Standalone board support packages, prebuilt generic runtimes, and zero-SDK repacking/flashing adapters for PocketJS hardware targets.",
+  "exports": {
+    ".": "./index.ts",
+    "./m5stack-tab5": "./boards/m5stack-tab5/index.ts",
+    "./kit/esp32": "./kit/esp32/index.ts",
+    "./kit/esp32/repack": "./kit/esp32/repack.ts",
+    "./kit/esp32/partition-slot": "./kit/esp32/partition-slot.ts",
+    "./kit/esp32/flash": "./kit/esp32/flash.ts",
+    "./kit/esp32/build": "./kit/esp32/build.ts"
+  },
+  "scripts": {
+    "test": "bun test",
+    "release": "bun tools/release.ts"
+  },
+  "peerDependencies": {
+    "@pocketjs/framework": ">=0.17.0"
+  }
+}

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.pocket/
+.pocket-build/
+boards/*/firmware/build/
+boards/*/firmware/managed_components/
+boards/*/firmware/sdkconfig
+boards/*/firmware/sdkconfig.old
+boards/*/firmware/dependencies.lock
+*.bin
+*.pkb
+.DS_Store

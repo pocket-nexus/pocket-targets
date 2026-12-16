@@ -1,0 +1,107 @@
+name: Release Board Runtimes
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release semver (e.g. 0.1.0)"
+        required: true
+      pocketjs_ref:
+        description: "PocketJS tag or commit to build against"
+        required: false
+        default: "main"
+
+permissions:
+  contents: write
+
+jobs:
+  build-m5stack-tab5:
+    runs-on: ubuntu-latest
+    container:
+      image: espressif/idf:v6.0
+    steps:
+      - name: Checkout pocket-boards
+        uses: actions/checkout@v4
+
+      - name: Checkout pocketjs
+        uses: actions/checkout@v4
+        with:
+          repository: pocket-nexus/pocketjs
+          ref: ${{ inputs.pocketjs_ref || 'main' }}
+          path: vendor/pocketjs
+
+      - name: Install Bun & Rust riscv32imafc target
+        run: |
+          curl -fsSL https://bun.sh/install | bash
+          export PATH="$HOME/.bun/bin:$PATH"
+          curl https://sh.rustup.rs -sSf | sh -s -- -y --default-toolchain none
+          export PATH="$HOME/.cargo/bin:$PATH"
+          cd vendor/pocketjs
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add riscv32imafc-unknown-none-elf
+          bun install --frozen-lockfile
+
+      - name: Build M5Stack Tab5 generic runtime
+        env:
+          POCKETJS_ROOT: ${{ github.workspace }}/vendor/pocketjs
+          POCKETJS_FRAMEWORK_ROOT: ${{ github.workspace }}/vendor/pocketjs
+        run: |
+          export PATH="$HOME/.bun/bin:$HOME/.cargo/bin:$PATH"
+          source /opt/esp/idf/export.sh
+          bun vendor/pocketjs/tools/pocket.ts build \
+            --config boards/m5stack-tab5/pocket.host.config.ts \
+            --generic --out dist/m5stack-tab5
+
+      - name: Upload Tab5 runtime artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-m5stack-tab5
+          path: dist/m5stack-tab5/runtime
+
+  publish:
+    needs: [build-m5stack-tab5]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout pocket-boards
+        uses: actions/checkout@v4
+
+      - name: Checkout pocketjs
+        uses: actions/checkout@v4
+        with:
+          repository: pocket-nexus/pocketjs
+          ref: ${{ inputs.pocketjs_ref || 'main' }}
+          path: vendor/pocketjs
+
+      - name: Download board runtimes
+        uses: actions/download-artifact@v4
+        with:
+          name: runtime-m5stack-tab5
+          path: dist/runtimes/m5stack-tab5
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Prepare pocket-runtime-release/1
+        run: |
+          VERSION="${{ inputs.version || github.ref_name }}"
+          VERSION="${VERSION#v}"
+          POCKETJS_REV="$(git -C vendor/pocketjs rev-parse HEAD)"
+          bun install
+          bun tools/release.ts \
+            --version "$VERSION" \
+            --revision "$GITHUB_SHA" \
+            --pocketjs "$POCKETJS_REV" \
+            --runtime m5stack-tab5=dist/runtimes/m5stack-tab5 \
+            --out dist/release
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/release/* \
+            --title "PocketJS Boards ${GITHUB_REF_NAME}" \
+            --generate-notes
