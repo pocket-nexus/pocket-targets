@@ -1,0 +1,11 @@
+SiFli and MosaicoX
+
+The board package and peripheral drivers under
+targets/sifli-sf32lb57-mosaicox/boards and
+targets/sifli-sf32lb57-mosaicox/peripherals use the MosaicoX BSP. The
+reference board design is https://github.com/weixuna/sf-mosaico. The files
+retain their source headers. Code marked Apache-2.0 is covered by
+LICENSES/Apache-2.0.txt.
+
+SPDX-FileCopyrightText: 2019-2022 SiFli Technologies(Nanjing) Co., Ltd
+SPDX-FileCopyrightText: 2026 SiFli Technologies(Nanjing) Co., Ltd

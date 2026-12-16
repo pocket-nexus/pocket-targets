@@ -7,6 +7,16 @@
 // SDK:     SiFli / RT-Thread SDK (SCons)
 import { defineNativeModule } from "../../core/index.ts";
 import { createSifliBoardTarget } from "../../kits/sifli/index.ts";
+import { SIFLI_SF32LB57_MOSAICOX_BOARD } from "./board.ts";
+
+export {
+  SIFLI_SF32LB57_MOSAICOX_BOARD,
+  SIFLI_SF32LB57_MOSAICOX_BOARD_SEARCH_PATH,
+  SIFLI_SF32LB57_MOSAICOX_BSP_DIR,
+  SIFLI_SF32LB57_MOSAICOX_PERIPHERALS_DIR,
+  SIFLI_SF32LB57_MOSAICOX_PTAB,
+  SIFLI_SF32LB57_MOSAICOX_ROOT,
+} from "./board.ts";
 
 /** MosaicoX board power rail + panel rotation helper (`mosaico.c`). */
 export const sifliSf32lb57MosaicoXBoard = defineNativeModule({
@@ -33,7 +43,7 @@ config BSP_TOUCH_SAMPLE_HZ
 export const sifliSf32lb57MosaicoX = createSifliBoardTarget({
   id: "sifli-sf32lb57-mosaicox",
   title: "SiFli SF32LB57 MosaicoX",
-  board: "sf32lb57ey_mosaicox_n16r8-qspi",
+  board: SIFLI_SF32LB57_MOSAICOX_BOARD,
   chip: "SF32LB57",
   memory: "nor",
   root: import.meta.dir,
