@@ -312,8 +312,7 @@ ${appCallArgs.join("\n")}
   const sdkconfigChanged = prevHash !== nextHash;
   if (sdkconfigChanged) {
     rmSync(join(projectDir, "sdkconfig"), { force: true });
-    rmSync(join(buildDir, "sdkconfig"), { force: true });
-    rmSync(join(buildDir, "CMakeCache.txt"), { force: true });
+    rmSync(buildDir, { recursive: true, force: true });
     writeFileIfChanged(hashFile, nextHash + "\n");
   }
 

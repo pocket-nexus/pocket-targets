@@ -12,6 +12,7 @@
 #include "cst3530.h"
 #include "esp_attr.h"
 #include "esp_check.h"
+#include "esp_idf_version.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_ldo_regulator.h"
 #include "esp_log.h"
@@ -143,7 +144,11 @@ esp_err_t m5_corep4x_display_new(uint32_t fb_count, m5_corep4x_display_t *out) {
   }
   s_refresh_core = xPortGetCoreID();
   const esp_lcd_dpi_panel_event_callbacks_t callbacks = {
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 1, 0)
       .on_frame_buf_complete = on_refresh,
+#else
+      .on_refresh_done = on_refresh,
+#endif
   };
   ESP_GOTO_ON_ERROR(
       esp_lcd_dpi_panel_register_event_callbacks(out->panel, &callbacks, NULL),
