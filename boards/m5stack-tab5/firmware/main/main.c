@@ -65,6 +65,7 @@ typedef struct {
   pocket_runner_t *runner;
   pocket_memory_package package;
   esp_partition_mmap_handle_t mmap_handle;
+  bool app_mounted;
   bool turned;
   uint32_t picture_width;
   uint32_t picture_height;
@@ -299,31 +300,29 @@ static bool mount_app_partition(tab5_board_t *board) {
 }
 
 static void run_board(void *arg) {
-  (void)arg;
-  static tab5_board_t board;
-  memset(&board, 0, sizeof(board));
+  tab5_board_t *board = arg;
 
   const pocket_profile_facts *facts = pocket_profile.facts;
   const pocket_profile_display *picture = facts->display;
   const uint32_t width = picture->physical[0];
   const uint32_t height = picture->physical[1];
-  board.turned = width > height;
+  board->turned = width > height;
 
-  const uint32_t sw = screen_width(&board);
-  const uint32_t sh = screen_height(&board);
+  const uint32_t sw = screen_width(board);
+  const uint32_t sh = screen_height(board);
   const uint32_t scale = sw / width < sh / height ? sw / width : sh / height;
   assert(scale >= 1U);
-  board.picture_width = width * scale;
-  board.picture_height = height * scale;
-  board.origin_x = (sw - board.picture_width) / 2U;
-  board.origin_y = (sh - board.picture_height) / 2U;
-  board.unit = (float)(scale * picture->raster_density);
+  board->picture_width = width * scale;
+  board->picture_height = height * scale;
+  board->origin_x = (sw - board->picture_width) / 2U;
+  board->origin_y = (sh - board->picture_height) / 2U;
+  board->unit = (float)(scale * picture->raster_density);
 
-  start_panel(&board);
+  start_panel(board);
 
-  if (!mount_app_partition(&board)) {
+  if (!board->app_mounted) {
     /* Slate-blue standby screen: firmware booted cleanly, awaiting app flash. */
-    paint_status_screen(board.framebuffer, 0x10A4U);
+    paint_status_screen(board->framebuffer, 0x10A4U);
     for (;;)
       vTaskDelay(pdMS_TO_TICKS(1000));
   }
@@ -339,11 +338,11 @@ static void run_board(void *arg) {
   uint32_t line_rows = 1U;
   while ((line_rows * width * 2U) % 128U != 0U)
     ++line_rows;
-  board.quantum = line_rows;
-  if (board.turned)
-    while (board.quantum % 8U != 0U || board.quantum % line_rows != 0U)
-      ++board.quantum;
-  assert(height % board.quantum == 0U);
+  board->quantum = line_rows;
+  if (board->turned)
+    while (board->quantum % 8U != 0U || board->quantum % line_rows != 0U)
+      ++board->quantum;
+  assert(height % board->quantum == 0U);
 
   const size_t block =
       heap_caps_get_largest_free_block(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
@@ -353,30 +352,30 @@ static void run_board(void *arg) {
   const size_t strip_budget =
       shared < TAB5_STRIP_BYTES ? shared : TAB5_STRIP_BYTES;
   const uint32_t strip_rows =
-      strip_budget / (width * 2U) / board.quantum * board.quantum;
-  assert(strip_rows >= board.quantum);
+      strip_budget / (width * 2U) / board->quantum * board->quantum;
+  assert(strip_rows >= board->quantum);
   const size_t strips = (size_t)width * 2U * strip_rows * 2U;
 
   const pocket_display_esp_dpi_config dpi_config = {
       .struct_size = sizeof(dpi_config),
-      .framebuffer = board.framebuffer,
+      .framebuffer = board->framebuffer,
       .panel_width = BSP_LCD_H_RES,
       .panel_height = BSP_LCD_V_RES,
       .role = POCKET_DISPLAY_ROLE_PRIMARY,
       .width = width,
       .height = height,
-      .turned = board.turned,
+      .turned = board->turned,
       .scale = scale,
-      .origin_x = board.origin_x,
-      .origin_y = board.origin_y,
+      .origin_x = board->origin_x,
+      .origin_y = board->origin_y,
       .strip_rows = strip_rows,
-      .row_alignment = board.quantum,
+      .row_alignment = board->quantum,
       .frame_buffer_budget = strips,
       .copy = copy,
       .move_copy = copy,
   };
-  board.display = pocket_display_esp_dpi_create(&dpi_config);
-  assert(board.display != NULL);
+  board->display = pocket_display_esp_dpi_create(&dpi_config);
+  assert(board->display != NULL);
 
   const pocket_ppa_config ppa_config = {
       .struct_size = sizeof(ppa_config),
@@ -387,13 +386,13 @@ static void run_board(void *arg) {
       .mask_budget = strip_budget / 2U,
   };
   for (size_t i = 0; i < 2U; ++i) {
-    ESP_ERROR_CHECK(pocketjs_esp32p4_ppa_create(&board.devices[i]));
-    board.renderers[i] = pocket_render_esp_ppa_create(
-        &ppa_config, pocketjs_esp32p4_ppa_status_ops(board.devices[i]));
-    assert(board.renderers[i] != NULL);
+    ESP_ERROR_CHECK(pocketjs_esp32p4_ppa_create(&board->devices[i]));
+    board->renderers[i] = pocket_render_esp_ppa_create(
+        &ppa_config, pocketjs_esp32p4_ppa_status_ops(board->devices[i]));
+    assert(board->renderers[i] != NULL);
   }
   ESP_ERROR_CHECK(pocketjs_esp32p4_ppa_lanes_create(
-      board.renderers[0], board.renderers[1], 1, board.quantum, &board.lanes));
+      board->renderers[0], board->renderers[1], 1, board->quantum, &board->lanes));
 
   pocket_runtime_config rt_config = {
       .struct_size = sizeof(rt_config),
@@ -404,9 +403,9 @@ static void run_board(void *arg) {
       .profile = facts,
   };
   memcpy(rt_config.profile_hash, pocket_profile.profile_hash, 32);
-  board.runtime = pocket_runtime_create(&rt_config);
-  assert(board.runtime != NULL);
-  assert(pocket_runtime_set_texture_budget(board.runtime, TAB5_TEXTURE_BUDGET) ==
+  board->runtime = pocket_runtime_create(&rt_config);
+  assert(board->runtime != NULL);
+  assert(pocket_runtime_set_texture_budget(board->runtime, TAB5_TEXTURE_BUDGET) ==
          POCKET_STATUS_OK);
 
   const pocket_guest_idf_config guest_config = {
@@ -414,30 +413,30 @@ static void run_board(void *arg) {
       .stack_limit = TAB5_GUEST_STACK_LIMIT,
       .prefer_psram = true,
   };
-  board.guest = pocket_guest_idf_create(&guest_config);
-  assert(board.guest != NULL);
-  assert(pocket_runtime_set_guest(board.runtime, pocket_guest_idf_vtable(),
-                                  board.guest) == POCKET_STATUS_OK);
+  board->guest = pocket_guest_idf_create(&guest_config);
+  assert(board->guest != NULL);
+  assert(pocket_runtime_set_guest(board->runtime, pocket_guest_idf_vtable(),
+                                  board->guest) == POCKET_STATUS_OK);
   assert(pocket_runtime_set_package_source(
-             board.runtime, pocket_memory_package_vtable(), &board.package) ==
+             board->runtime, pocket_memory_package_vtable(), &board->package) ==
          POCKET_STATUS_OK);
-  assert(pocket_runtime_add_input_source(board.runtime, &INPUT, &board) ==
+  assert(pocket_runtime_add_input_source(board->runtime, &INPUT, board) ==
          POCKET_STATUS_OK);
 
   const pocket_renderer_id renderer = pocket_runtime_add_renderer(
-      board.runtime, pocketjs_esp32p4_ppa_lanes_vtable(), board.lanes);
+      board->runtime, pocketjs_esp32p4_ppa_lanes_vtable(), board->lanes);
   assert(renderer != POCKET_RENDERER_INVALID);
-  assert(pocket_runtime_add_display(board.runtime,
+  assert(pocket_runtime_add_display(board->runtime,
                                     pocket_display_esp_dpi_vtable(),
-                                    board.display, renderer) == POCKET_STATUS_OK);
+                                    board->display, renderer) == POCKET_STATUS_OK);
 
   const int64_t boot_started = esp_timer_get_time();
-  const int32_t boot_status = pocket_runtime_boot(board.runtime);
+  const int32_t boot_status = pocket_runtime_boot(board->runtime);
   if (boot_status != POCKET_STATUS_OK) {
     ESP_LOGE(TAG, "application boot failed (status=%" PRId32 "): %s",
-             boot_status, pocket_guest_idf_error(board.guest));
+             boot_status, pocket_guest_idf_error(board->guest));
     /* Dark red diagnostic screen when bundle admission or guest eval fails. */
-    paint_status_screen(board.framebuffer, 0x6000U);
+    paint_status_screen(board->framebuffer, 0x6000U);
     for (;;)
       vTaskDelay(pdMS_TO_TICKS(1000));
   }
@@ -452,16 +451,16 @@ static void run_board(void *arg) {
   runner_config.task_stack_caps = MALLOC_CAP_SPIRAM;
   runner_config.task_core = 0;
   runner_config.interrupt = interrupt_guest;
-  runner_config.user_data = &board;
+  runner_config.user_data = board;
   ESP_ERROR_CHECK(
-      pocket_runner_start(board.runtime, &runner_config, &board.runner));
+      pocket_runner_start(board->runtime, &runner_config, &board->runner));
 
   pocket_runner_stats_t prev = {.struct_size = sizeof(prev)};
   int64_t logged = esp_timer_get_time();
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(5000));
     pocket_runner_stats_t now_stats = {.struct_size = sizeof(now_stats)};
-    ESP_ERROR_CHECK(pocket_runner_stats(board.runner, &now_stats));
+    ESP_ERROR_CHECK(pocket_runner_stats(board->runner, &now_stats));
     const int64_t now = esp_timer_get_time();
     const uint32_t frames = now_stats.frames - prev.frames;
     ESP_LOGI(TAG, "fps=%.1f skipped=%" PRIu32 " errors=%" PRIu32
@@ -476,8 +475,13 @@ static void run_board(void *arg) {
 }
 
 void app_main(void) {
+  static tab5_board_t board;
+  memset(&board, 0, sizeof(board));
+  /* esp_partition_mmap disables flash/PSRAM cache briefly and therefore must
+   * run on main_task's internal-RAM stack before spawning the PSRAM task. */
+  board.app_mounted = mount_app_partition(&board);
   const BaseType_t created = xTaskCreatePinnedToCoreWithCaps(
-      run_board, "pocket_tab5", TAB5_GUEST_STACK, NULL, 1, NULL, 0,
+      run_board, "pocket_tab5", TAB5_GUEST_STACK, &board, 1, NULL, 0,
       MALLOC_CAP_SPIRAM);
   assert(created == pdPASS);
 }
