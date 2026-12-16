@@ -14,7 +14,7 @@ jobs:
       - name: Clone and install PocketJS
         run: |
           git clone --depth 1 https://github.com/pocket-nexus/pocketjs.git /tmp/pocketjs
-          bun --cwd /tmp/pocketjs install --frozen-lockfile
+          (cd /tmp/pocketjs && bun install --frozen-lockfile)
       - name: Link @pocketjs/framework and type definitions
         run: |
           mkdir -p node_modules/@pocketjs
