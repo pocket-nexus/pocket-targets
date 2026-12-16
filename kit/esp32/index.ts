@@ -9,11 +9,11 @@ import { createEsp32RuntimeBuilder, type Esp32BuildOptions } from "./build.ts";
 import { createEsp32Flasher, type Esp32FlashOptions } from "./flash.ts";
 import { createEsp32Repacker } from "./repack.ts";
 
-export interface Esp32BoardOptions extends Esp32BuildOptions, Esp32FlashOptions {
+export interface Esp32TargetOptions extends Esp32BuildOptions, Esp32FlashOptions {
   /** Host contract ID (must match `pocket.host.json`). */
   readonly id: string;
   readonly title: string;
-  /** Board directory root (pass `import.meta.dir`). */
+  /** Target directory root (pass `import.meta.dir`). */
   readonly root: string;
   /** Path to `pocket.host.json` relative to `root` (default: "./pocket.host.json"). */
   readonly host?: string;
@@ -25,8 +25,8 @@ export interface Esp32BoardOptions extends Esp32BuildOptions, Esp32FlashOptions 
   readonly buildHosts?: readonly RuntimeBuildHost[];
 }
 
-/** Factory for defining an ESP32 PocketJS board target in ~15 lines. */
-export function createEsp32Board(options: Esp32BoardOptions): PocketHostTarget {
+/** Factory for defining an ESP32 PocketJS hardware target. */
+export function createEsp32Target(options: Esp32TargetOptions): PocketHostTarget {
   const repack = createEsp32Repacker({ target: options.id });
   const deploy = createEsp32Flasher({ defaultBaud: options.defaultBaud });
   const run = createEsp32RuntimeBuilder(options);

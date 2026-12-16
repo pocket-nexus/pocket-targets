@@ -12,7 +12,7 @@ import {
   M5STACK_TAB5_APP_PARTITION_OFFSET,
   M5STACK_TAB5_APP_PARTITION_SIZE,
   M5STACK_TAB5_FLASH_SIZE,
-} from "../boards/m5stack-tab5/index.ts";
+} from "../targets/m5stack-tab5/index.ts";
 import { decodePartitionSlot } from "../kit/esp32/partition-slot.ts";
 import { FLASH_LAYOUT_FILE, type Esp32FlashLayout } from "../kit/esp32/repack.ts";
 
@@ -23,7 +23,7 @@ const frameworkRoot = process.env.POCKETJS_FRAMEWORK_ROOT
 const pocketCli = join(frameworkRoot, "tools/cli/bin.mjs");
 const tab5Example = join(root, "examples/tab5-hello");
 const tab5ProfileJson = JSON.parse(
-  readFileSync(join(root, "boards/m5stack-tab5/pocket.host.json"), "utf8"),
+  readFileSync(join(root, "targets/m5stack-tab5/pocket.host.json"), "utf8"),
 );
 const tab5Profile = parsePocketProfile(tab5ProfileJson);
 
@@ -101,7 +101,7 @@ async function createTab5RuntimeFixture(runtimeDir: string): Promise<void> {
 
 describe("M5Stack Tab5 end-to-end pocket CLI workflow", () => {
   test("check, compile, pack (local + HTTP pocket-runtime-release/1) and deploy dry-run work via pocket CLI", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "pocket-boards-tab5-e2e-"));
+    const dir = mkdtempSync(join(tmpdir(), "pocket-targets-tab5-e2e-"));
     temporary.push(dir);
     const runtimeDir = join(dir, "runtime");
     await createTab5RuntimeFixture(runtimeDir);
@@ -170,7 +170,7 @@ describe("M5Stack Tab5 end-to-end pocket CLI workflow", () => {
       {
         version: "0.1.0",
         revision: "c".repeat(40),
-        repository: "pocket-nexus/pocket-boards",
+        repository: "pocket-nexus/pocket-targets",
         pocketjs: "v0.17.0",
         runtimes: { "m5stack-tab5": runtimeDir },
       },

@@ -23,7 +23,7 @@ jobs:
     container:
       image: espressif/idf:v6.0
     steps:
-      - name: Checkout pocket-boards
+      - name: Checkout pocket-targets
         uses: actions/checkout@v4
 
       - name: Checkout pocketjs
@@ -52,7 +52,7 @@ jobs:
           export PATH="$HOME/.bun/bin:$HOME/.cargo/bin:$PATH"
           source /opt/esp/idf/export.sh
           bun vendor/pocketjs/tools/pocket.ts build \
-            --config boards/m5stack-tab5/pocket.host.config.ts \
+            --config targets/m5stack-tab5/pocket.host.config.ts \
             --generic --out dist/m5stack-tab5
 
       - name: Upload Tab5 runtime artifact
@@ -65,7 +65,7 @@ jobs:
     needs: [build-m5stack-tab5]
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout pocket-boards
+      - name: Checkout pocket-targets
         uses: actions/checkout@v4
 
       - name: Checkout pocketjs
@@ -103,5 +103,5 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "${GITHUB_REF_NAME}" dist/release/* \
-            --title "PocketJS Boards ${GITHUB_REF_NAME}" \
+            --title "PocketJS Targets ${GITHUB_REF_NAME}" \
             --generate-notes

@@ -3,7 +3,7 @@
 //
 // Usage:
 //   bun tools/release.ts --version 0.1.0 --out dist/release \
-//     --runtime m5stack-tab5=boards/m5stack-tab5/dist/runtime/runtime
+//     --runtime m5stack-tab5=targets/m5stack-tab5/dist/runtime/runtime
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { prepareRuntimeRelease } from "@pocketjs/framework/runtime-release";
@@ -11,7 +11,7 @@ import { prepareRuntimeRelease } from "@pocketjs/framework/runtime-release";
 const args = Bun.argv.slice(2);
 let version: string | undefined;
 let revision: string | undefined;
-let repository = "pocket-nexus/pocket-boards";
+let repository = "pocket-nexus/pocket-targets";
 let pocketjs: string | undefined;
 let out: string | undefined;
 const runtimes: Record<string, string> = {};

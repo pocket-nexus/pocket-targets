@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { encodePartitionSlot, fnv1a64, POCKET_APP_SLOT_HEADER_SIZE } from "../kit/esp32/partition-slot.ts";
 
 const root = resolve(import.meta.dir, "..");
-const firmwareMain = join(root, "boards/m5stack-tab5/firmware/main");
+const firmwareMain = join(root, "targets/m5stack-tab5/firmware/main");
 const temporary: string[] = [];
 afterEach(() => {
   for (const dir of temporary.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -13,7 +13,7 @@ afterEach(() => {
 
 describe("Tab5 C pocket_app_slot parser parity with TypeScript encoder", () => {
   test.skipIf(!Bun.which("cc"))("host C11 pocket_app_slot.c validates TS-encoded slots and rejects faults", () => {
-    const dir = mkdtempSync(join(tmpdir(), "pocket-boards-cslot-"));
+    const dir = mkdtempSync(join(tmpdir(), "pocket-targets-cslot-"));
     temporary.push(dir);
 
     const bundle = new Uint8Array(256);

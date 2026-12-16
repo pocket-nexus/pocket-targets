@@ -1,10 +1,10 @@
 import { defineHostConfig } from "@pocketjs/framework/host-config";
-import { m5stackTab5 } from "../../boards/m5stack-tab5/index.ts";
+import { m5stackTab5 } from "../../targets/m5stack-tab5/index.ts";
 
 export default defineHostConfig({
   host: m5stackTab5,
   app: {
-    id: "dev.pocket.boards.tab5.hello",
+    id: "dev.pocket.targets.tab5.hello",
     title: "Tab5 Hello",
     version: "0.1.0",
     author: "Pocket Nexus",

@@ -2,11 +2,11 @@ node_modules/
 dist/
 .pocket/
 .pocket-build/
-boards/*/firmware/build/
-boards/*/firmware/managed_components/
-boards/*/firmware/sdkconfig
-boards/*/firmware/sdkconfig.old
-boards/*/firmware/dependencies.lock
+targets/*/firmware/build/
+targets/*/firmware/managed_components/
+targets/*/firmware/sdkconfig
+targets/*/firmware/sdkconfig.old
+targets/*/firmware/dependencies.lock
 *.bin
 *.pkb
 .DS_Store
