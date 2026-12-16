@@ -321,7 +321,7 @@ int32_t m5_pocket_backend_upload_texture(m5_pocket_app *app,
   js_backend *js = app->backend;
   return pocket_texture_upload(js->runtime, pixels,
                                (size_t)width * height * sizeof(uint16_t), width,
-                               height, 0 /* PSM_5650 */);
+                               height, POCKET_TEX_FORMAT_BGR565);
 }
 
 void m5_pocket_backend_free_texture(m5_pocket_app *app, int32_t handle) {

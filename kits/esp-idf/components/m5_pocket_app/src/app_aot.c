@@ -4,6 +4,7 @@
 #include "app_internal.h"
 #include "esp_log.h"
 #include "m5_pocket/aot.h"
+#include "pocket_spec.h"
 #include <string.h>
 
 static const char *TAG = "m5_pocket_app";
@@ -55,7 +56,7 @@ int32_t m5_pocket_backend_upload_texture(m5_pocket_app *app,
                                          uint32_t height) {
   return m5_pocket_aot_upload_texture(app->backend, pixels,
                                       (size_t)width * height * sizeof(uint16_t),
-                                      width, height, 0 /* PSM_5650 */);
+                                      width, height, POCKET_TEX_FORMAT_BGR565);
 }
 
 void m5_pocket_backend_free_texture(m5_pocket_app *app, int32_t handle) {

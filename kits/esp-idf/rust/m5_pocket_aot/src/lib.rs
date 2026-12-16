@@ -115,9 +115,9 @@ macro_rules! export_app {
             length: usize,
             width: u32,
             height: u32,
-            psm: u32,
+            format: u32,
         ) -> i32 {
-            unsafe { $crate::upload_texture::<$app>(app, pixels, length, width, height, psm) }
+            unsafe { $crate::upload_texture::<$app>(app, pixels, length, width, height, format) }
         }
         #[unsafe(no_mangle)]
         pub unsafe extern "C" fn m5_pocket_aot_free_texture(

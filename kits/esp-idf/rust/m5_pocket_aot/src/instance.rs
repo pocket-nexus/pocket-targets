@@ -289,7 +289,7 @@ pub unsafe fn upload_texture<D: DeviceApp>(
     length: usize,
     width: u32,
     height: u32,
-    psm: u32,
+    format: u32,
 ) -> i32 {
     if pixels.is_null() {
         return -1;
@@ -297,7 +297,7 @@ pub unsafe fn upload_texture<D: DeviceApp>(
     let bytes = unsafe { core::slice::from_raw_parts(pixels, length) };
     unsafe {
         with_ui::<D, _>(app, |ui| {
-            ui.core_mut().upload_texture(bytes, width, height, psm)
+            ui.core_mut().upload_texture(bytes, width, height, format)
         })
     }
     .unwrap_or(-1)
