@@ -31,7 +31,18 @@ export {
   m5stackCoreP4XHost,
 } from "./targets/m5stack-corep4x/index.ts";
 export {
+  createSifliBoardTarget,
+  stageSifliProject,
+  type ComposeSifliOptions,
+  type SifliBoardSpec,
+  type StagedSifliProject,
+} from "./kits/sifli/index.ts";
+export {
   m5stackAtomS3,
   m5stackAtomS3Bsp,
   m5stackAtomS3Peripherals,
 } from "./targets/m5stack-atoms3/index.ts";
+export {
+  sifliSf32lb57MosaicoX,
+  sifliSf32lb57MosaicoXBoard,
+} from "./targets/sifli-sf32lb57-mosaicox/index.ts";

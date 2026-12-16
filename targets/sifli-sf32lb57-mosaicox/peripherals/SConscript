@@ -1,0 +1,11 @@
+# Drivers the SDK does not ship. customer/peripherals/SConscript includes this
+# file because it sits beside the board search path.
+from building import *
+
+# The bootloader shares this board and runs without RT-Thread.
+objs = DefineGroup('Drivers', Glob('co5300_480/*.c'),
+                   depend=['BSP_USING_RTTHREAD', 'MOSAICO_PANEL'])
+objs += DefineGroup('Drivers', Glob('cst9220/*.c'),
+                    depend=['BSP_USING_RTTHREAD', 'BSP_USING_TOUCHD', 'MOSAICO_PANEL'])
+
+Return('objs')

@@ -1,6 +1,8 @@
 // Composable target contract: a `PocketHostTarget` that exposes its resolved
 // platform/modules and supports `.compose(options)` / `.syncAutolink(outDir)`.
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { PocketHostTarget } from "@pocketjs/framework/host-config";
 import { generateAutolinkArtifacts, type AutolinkOptions } from "./codegen.ts";
@@ -53,4 +55,38 @@ export function writeAutolinkDirectory(
     written.push(target);
   }
   return written;
+}
+
+/**
+ * Derive a deterministic host-contract JSON file when composed modules add
+ * capabilities (e.g. `"ui.mote"`) beyond the board's base `pocket.host.json`.
+ * Returns `baseHostPath` unchanged when no new capabilities are contributed.
+ */
+export function resolveComposedHostPath(
+  baseHostPath: string,
+  extraCapabilities: readonly string[],
+): string {
+  if (!extraCapabilities.length) return baseHostPath;
+  const raw = JSON.parse(readFileSync(baseHostPath, "utf8")) as {
+    id?: string;
+    capabilities?: string[];
+    [key: string]: unknown;
+  };
+  const baseCaps = Array.isArray(raw.capabilities) ? raw.capabilities : [];
+  const mergedSet = new Set<string>(baseCaps);
+  let added = false;
+  for (const cap of extraCapabilities) {
+    if (!mergedSet.has(cap)) {
+      mergedSet.add(cap);
+      added = true;
+    }
+  }
+  if (!added) return baseHostPath;
+  const merged = { ...raw, capabilities: [...mergedSet] };
+  const json = JSON.stringify(merged, null, 2) + "\n";
+  const hash = createHash("sha256").update(json).digest("hex").slice(0, 12);
+  const safeId = String(raw.id ?? "host").replace(/[^A-Za-z0-9_-]/g, "_");
+  const outPath = join(tmpdir(), "pocket-targets-hosts", `${safeId}-${hash}.host.json`);
+  writeFileIfChanged(outPath, json);
+  return outPath;
 }

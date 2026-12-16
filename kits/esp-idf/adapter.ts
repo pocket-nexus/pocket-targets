@@ -18,8 +18,11 @@ import {
 } from "@pocketjs/framework/host-config";
 import {
   collectBridgeSchema,
+  collectCapabilities,
+  collectModuleEnv,
   defineNativeModule,
   generateAutolinkArtifacts,
+  resolveComposedHostPath,
   resolveModules,
   writeAutolinkDirectory,
   writeFileIfChanged,
@@ -375,6 +378,12 @@ function buildTargetInternal(
   }
 
   const resolvedModules = resolveModules([m5PocketAppModule, ...spec.baseModules, ...state.modules]);
+  const extraCapabilities = collectCapabilities(resolvedModules);
+  const moduleEnv = collectModuleEnv(resolvedModules, "esp-idf");
+  const effectiveHost = resolveComposedHostPath(
+    isAbsolute(state.host) ? state.host : resolve(spec.root, state.host),
+    extraCapabilities,
+  );
 
   // Resolve partitions path: last module specifying `espIdf.partitions` overrides
   // board default unless user explicitly passed `partitions` in `.compose()`.
@@ -428,10 +437,16 @@ function buildTargetInternal(
         "build",
       ];
 
+      const cargoTargetDir = resolve(context.outdir, "cargo");
       if (Bun.which("idf.py") && process.env.IDF_PATH) {
         await context.run(["idf.py", ...idfArgs], {
           cwd: staged.projectDir,
-          env: { POCKETJS_ROOT: pocketjsRoot, PYTHONDONTWRITEBYTECODE: "1" },
+          env: {
+            ...moduleEnv,
+            POCKETJS_ROOT: pocketjsRoot,
+            CARGO_TARGET_DIR: cargoTargetDir,
+            PYTHONDONTWRITEBYTECODE: "1",
+          },
         });
       } else {
         const idfPath = resolveIdfPath();
@@ -451,8 +466,10 @@ function buildTargetInternal(
           {
             cwd: staged.projectDir,
             env: {
+              ...moduleEnv,
               POCKETJS_ROOT: pocketjsRoot,
               POCKET_IDF_ROOT: idfPath,
+              CARGO_TARGET_DIR: cargoTargetDir,
               PYTHONDONTWRITEBYTECODE: "1",
             },
           },
@@ -470,7 +487,7 @@ function buildTargetInternal(
   };
 
   const baseTarget = defineHostTarget({
-    host: state.host,
+    host: effectiveHost,
     title: `${spec.title} (${state.mode.toUpperCase()})`,
     root: spec.root,
     build,

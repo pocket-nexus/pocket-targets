@@ -18,15 +18,17 @@ native plugins.
    submodules or per-SDK package registries.
 2. **Platform-agnostic native module composition (`core/`)**: every BSP,
    peripheral bridge, or app-local native plugin declares a `PocketNativeModule`
-   with dependency ordering (`depends`), lifecycle hooks (`init`, `onAppStart`,
-   `beforeFrame`, `afterFrame`, `onRequest`, `buttons`), device-bridge schemas
-   (`bridge`), and build-system mount points (`espIdf`, `sifli`, `cmake`,
-   `zephyr`, `cargo`).
+   with dependency ordering (`depends`), contributed host capabilities
+   (`capabilities`), lifecycle hooks (`init`, `onAppStart`, `onGuestReady`,
+   `beforeFrame`, `beforePresent`, `afterFrame`, `onRequest`, `buttons`),
+   device-bridge schemas (`bridge`), and build-system mount points (`espIdf`,
+   `sifli`, `cmake`, `zephyr`, `cargo`).
 3. **Thin SDK adapters (`kits/`)**: translate the resolved module DAG into
    native build-system glue without replacing the underlying SDK toolchain:
    - **Managed Prebuild (`pocket build` / `pocket build --deploy`)**: generates
      a staging project under `.pocket-build/` (including an auto-generated
-     MicroTS AOT Cargo workspace in AOT mode) and invokes native `idf.py`.
+     MicroTS AOT Cargo workspace on ESP-IDF or SCons project on SiFli) and
+     invokes native `idf.py` / `scons` + `esptool` / `sftool`.
    - **Bare Native Engineering (`pocket-targets-sync`)**: writes
      `autolink.cmake` / `autolink_scons.py` / `pocket_modules_gen.{h,c}` /
      merged Kconfig so existing `idf.py`, `scons`, `west`, `cmake`, or `cargo`
@@ -34,13 +36,14 @@ native plugins.
 
 ## Supported Targets
 
-| Target | Import | SoC | Display | Modes | Optional Peripheral Module |
-| --- | --- | --- | --- | --- | --- |
-| M5Stack Tab5 | `@pocketjs/targets/m5stack-tab5` | ESP32-P4 | 5" 720×1280 MIPI-DSI (640×360 @2x landscape), touch | JS, AOT | `m5stackTab5Peripherals` |
-| M5Stack StopWatch (C152) | `@pocketjs/targets/m5stack-stopwatch` | ESP32-S3 | 1.75" 466×466 round AMOLED (TE-synced), touch | JS, AOT | — |
-| M5Stack StickS3 (K150) | `@pocketjs/targets/m5stack-sticks3` | ESP32-S3 | 1.14" 135×240 IPS | JS, AOT | `m5stackStickS3Peripherals` |
-| M5Stack CoreP4X (C157) | `@pocketjs/targets/m5stack-corep4x` | ESP32-P4 rev 3 | 2.64" 480×480 MIPI-DSI (dual-FB), touch | JS, AOT | — |
-| M5Stack AtomS3 / AtomS3R | `@pocketjs/targets/m5stack-atoms3` | ESP32-S3 (no PSRAM) | 0.85" 128×128 IPS | AOT | `m5stackAtomS3Peripherals` |
+| Target | Import | SDK / Build | SoC | Display | Modes | Optional Peripheral Module |
+| --- | --- | --- | --- | --- | --- | --- |
+| M5Stack Tab5 | `@pocketjs/targets/m5stack-tab5` | ESP-IDF (CMake) | ESP32-P4 | 5" 720×1280 MIPI-DSI (640×360 @2x landscape), touch | JS, AOT | `m5stackTab5Peripherals` |
+| M5Stack StopWatch (C152) | `@pocketjs/targets/m5stack-stopwatch` | ESP-IDF (CMake) | ESP32-S3 | 1.75" 466×466 round AMOLED (TE-synced), touch | JS, AOT | — |
+| M5Stack StickS3 (K150) | `@pocketjs/targets/m5stack-sticks3` | ESP-IDF (CMake) | ESP32-S3 | 1.14" 135×240 IPS | JS, AOT | `m5stackStickS3Peripherals` |
+| M5Stack CoreP4X (C157) | `@pocketjs/targets/m5stack-corep4x` | ESP-IDF (CMake) | ESP32-P4 rev 3 | 2.64" 480×480 MIPI-DSI (dual-FB), touch | JS, AOT | — |
+| M5Stack AtomS3 / AtomS3R | `@pocketjs/targets/m5stack-atoms3` | ESP-IDF (CMake) | ESP32-S3 (no PSRAM) | 0.85" 128×128 IPS | AOT | `m5stackAtomS3Peripherals` |
+| SiFli SF32LB57 MosaicoX | `@pocketjs/targets/sifli-sf32lb57-mosaicox` | SiFli SDK (SCons) | SF32LB57 | 480×480 CO5300 AMOLED (EPIC), CST9220 touch | JS | — |
 
 ## Usage
 

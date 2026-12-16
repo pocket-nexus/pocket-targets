@@ -1,0 +1,36 @@
+config ASIC
+    bool
+    default y
+
+config TOUCH_IRQ_PIN
+    int
+    default 45
+
+# The TCA9555 drives the touch reset; -1 routes BSP_TP_Reset to the program.
+config TOUCH_RESET_PIN
+    int
+    default -1
+
+# The 480x480 CO5300 module and its CST9220 touch controller are drivers of
+# ../../peripherals; the SDK's built-in panel list does not hold them.
+config MOSAICO_PANEL
+    bool "2.14 inch 480x480 CO5300 AMOLED with CST9220 touch"
+    default y
+    depends on BSP_USING_LCD && !BSP_USING_BUILTIN_LCD
+    select BSP_LCDC_USING_QADSPI
+
+if MOSAICO_PANEL
+
+config LCD_HOR_RES_MAX
+    int
+    default 480
+
+config LCD_VER_RES_MAX
+    int
+    default 480
+
+config LCD_DPI
+    int
+    default 317
+
+endif

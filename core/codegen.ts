@@ -46,7 +46,9 @@ export function generateModuleDispatcher(
   const seenHeaders = new Set<string>();
   const initCalls: string[] = [];
   const onAppStartCalls: string[] = [];
+  const onGuestReadyCalls: string[] = [];
   const beforeFrameCalls: string[] = [];
+  const beforePresentCalls: string[] = [];
   const afterFrameCalls: string[] = [];
   const onRequestCalls: string[] = [];
   const buttonCalls: string[] = [];
@@ -59,7 +61,13 @@ export function generateModuleDispatcher(
     }
     if (h.init) initCalls.push(`  ${h.init}();`);
     if (h.onAppStart) onAppStartCalls.push(`  ${h.onAppStart}(app);`);
+    if (h.onGuestReady) onGuestReadyCalls.push(`  ${h.onGuestReady}(context, js_ctx);`);
     if (h.beforeFrame) beforeFrameCalls.push(`  ${h.beforeFrame}(context);`);
+    if (h.beforePresent) {
+      beforePresentCalls.push(
+        `  { int32_t status = ${h.beforePresent}(context, runtime); if (status != 0) return status; }`,
+      );
+    }
     if (h.afterFrame) afterFrameCalls.push(`  ${h.afterFrame}(context, status);`);
     if (h.onRequest) onRequestCalls.push(`  ${h.onRequest}(context, request);`);
     if (h.buttons) buttonCalls.push(`  mask |= ${h.buttons}(context);`);
@@ -75,16 +83,26 @@ export function generateModuleDispatcher(
     'extern "C" {',
     "#endif",
     "",
+    "struct JSContext;",
     "#if defined(__has_include) && __has_include(\"m5_pocket/app.h\")",
     '#include "m5_pocket/app.h"',
     "#else",
     "typedef struct m5_pocket_app m5_pocket_app;",
     "typedef struct m5_pocket_request m5_pocket_request;",
+    "#if defined(__has_include) && __has_include(\"pocket_runtime.h\")",
+    '#include "pocket_runtime.h"',
+    "#else",
+    "typedef struct pocket_runtime pocket_runtime;",
+    "#endif",
     "#endif",
     "",
     "void pocket_modules_init(void);",
     "void pocket_modules_on_app_start(m5_pocket_app *app);",
+    "void pocket_modules_on_guest_ready(void *context, struct JSContext *js_ctx);",
+    "bool pocket_modules_has_on_guest_ready(void);",
     "void pocket_modules_before_frame(void *context);",
+    "int32_t pocket_modules_before_present(void *context, pocket_runtime *runtime);",
+    "bool pocket_modules_has_before_present(void);",
     "void pocket_modules_after_frame(void *context, int32_t status);",
     "void pocket_modules_on_request(void *context, const m5_pocket_request *request);",
     "uint32_t pocket_modules_buttons(void *context);",
@@ -114,9 +132,30 @@ export function generateModuleDispatcher(
     ...onAppStartCalls,
     "}",
     "",
+    "void pocket_modules_on_guest_ready(void *context, struct JSContext *js_ctx) {",
+    "  (void)context;",
+    "  (void)js_ctx;",
+    ...onGuestReadyCalls,
+    "}",
+    "",
+    "bool pocket_modules_has_on_guest_ready(void) {",
+    `  return ${onGuestReadyCalls.length > 0 ? "true" : "false"};`,
+    "}",
+    "",
     "void pocket_modules_before_frame(void *context) {",
     "  (void)context;",
     ...beforeFrameCalls,
+    "}",
+    "",
+    "int32_t pocket_modules_before_present(void *context, pocket_runtime *runtime) {",
+    "  (void)context;",
+    "  (void)runtime;",
+    ...beforePresentCalls,
+    "  return 0;",
+    "}",
+    "",
+    "bool pocket_modules_has_before_present(void) {",
+    `  return ${beforePresentCalls.length > 0 ? "true" : "false"};`,
     "}",
     "",
     "void pocket_modules_after_frame(void *context, int32_t status) {",
@@ -320,8 +359,14 @@ export function generateAutolinkArtifacts(
   if (platform === "sifli") {
     const sconscripts: string[] = [];
     const seenScripts = new Set<string>();
+    const sources: string[] = [];
+    const seenSources = new Set<string>();
     const includeDirs: string[] = [];
     const seenIncludes = new Set<string>();
+    const ccflags: string[] = [];
+    const seenCcflags = new Set<string>();
+    const linkerOrderFiles: string[] = [];
+    const seenLinkerOrder = new Set<string>();
     const kconfigs: string[] = [];
     const seenKconfigs = new Set<string>();
     const projConfSources: string[] = [];
@@ -332,8 +377,21 @@ export function generateAutolinkArtifacts(
       for (const dir of spec.sconscripts ?? []) {
         uniquePush(sconscripts, seenScripts, posixPath(resolveModulePath(mod, dir)));
       }
+      for (const src of spec.sources ?? []) {
+        uniquePush(sources, seenSources, posixPath(resolveModulePath(mod, src)));
+      }
       for (const inc of spec.includeDirs ?? []) {
         uniquePush(includeDirs, seenIncludes, posixPath(resolveModulePath(mod, inc)));
+      }
+      for (const flag of spec.ccflags ?? []) {
+        uniquePush(ccflags, seenCcflags, flag);
+      }
+      if (spec.linkerOrderFile) {
+        uniquePush(
+          linkerOrderFiles,
+          seenLinkerOrder,
+          posixPath(resolveModulePath(mod, spec.linkerOrderFile)),
+        );
       }
       for (const kc of spec.kconfig ?? []) {
         uniquePush(kconfigs, seenKconfigs, posixPath(resolveModulePath(mod, kc)));
@@ -353,22 +411,38 @@ export function generateAutolinkArtifacts(
 
     const sconsPy = [
       "# Generated by @pocketjs/targets; do not edit.",
-      "# Usage in SiFli/RT-Thread SConstruct:",
-      "#   import os; exec(open(os.path.join('.pocket-build/autolink', 'autolink_scons.py')).read())",
+      "# Usage in SiFli/RT-Thread SConscript:",
+      "#   exec(open(os.path.join(cwd, 'autolink_scons.py')).read(), globals())",
       "import os",
       "",
       `POCKET_SCONSCRIPTS = ${JSON.stringify(sconscripts, null, 2)}`,
+      `POCKET_SIFLI_SOURCES = ${JSON.stringify(sources, null, 2)}`,
       `POCKET_INCLUDE_DIRS = ${JSON.stringify(includeDirs, null, 2)}`,
+      `POCKET_SIFLI_CCFLAGS = ${JSON.stringify(ccflags, null, 2)}`,
+      `POCKET_SIFLI_LINKER_ORDER_FILES = ${JSON.stringify(linkerOrderFiles, null, 2)}`,
       `POCKET_KCONFIG_FILES = ${JSON.stringify(kconfigs, null, 2)}`,
       'POCKET_MODULES_DIR = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else "."',
       'POCKET_MODULES_C = os.path.join(POCKET_MODULES_DIR, "pocket_modules_gen.c")',
       "",
-      "def pocket_autolink(env, objs):",
-      '    env.AppendUnique(CPPPATH=[POCKET_MODULES_DIR] + POCKET_INCLUDE_DIRS)',
-      "    objs.extend(env.Object(POCKET_MODULES_C))",
-      "    for script_dir in POCKET_SCONSCRIPTS:",
+      "def pocket_autolink(env, objs, obj_dir=None):",
+      "    env.AppendUnique(CPPPATH=[POCKET_MODULES_DIR] + POCKET_INCLUDE_DIRS)",
+      "    if POCKET_SIFLI_CCFLAGS:",
+      "        env.AppendUnique(CCFLAGS=POCKET_SIFLI_CCFLAGS)",
+      "    for order_file in POCKET_SIFLI_LINKER_ORDER_FILES:",
+      "        env.AppendUnique(LINKFLAGS=['-Wl,--section-ordering-file=' + order_file])",
+      "    if obj_dir is None:",
+      "        objs.extend(env.Object(POCKET_MODULES_C))",
+      "    else:",
+      "        objs.extend(env.Object(os.path.join(obj_dir, 'pocket_modules_gen.o'), POCKET_MODULES_C))",
+      "    for idx, src in enumerate(POCKET_SIFLI_SOURCES):",
+      "        stem = os.path.splitext(os.path.basename(src))[0]",
+      "        if obj_dir is None:",
+      "            objs.extend(env.Object(src))",
+      "        else:",
+      "            objs.extend(env.Object(os.path.join(obj_dir, 'mod_%d_%s.o' % (idx, stem)), src))",
+      "    for idx, script_dir in enumerate(POCKET_SCONSCRIPTS):",
       '        script = os.path.join(script_dir, "SConscript") if os.path.isdir(script_dir) else script_dir',
-      "        objs.extend(SConscript(script, exports='env'))",
+      "        objs.extend(SConscript(script, variant_dir='mod_%d' % idx, duplicate=0))",
       "    return objs",
       "",
     ].join("\n");

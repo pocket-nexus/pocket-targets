@@ -136,6 +136,7 @@ typedef struct {
 } m5_pocket_app_stats;
 
 typedef struct m5_pocket_app m5_pocket_app;
+struct JSContext;
 
 typedef struct {
   size_t struct_size;
@@ -169,6 +170,13 @@ typedef struct {
   m5_pocket_request_fn on_request;
   /* Called on the app task after every frame with its PocketJS status. */
   void (*after_frame)(void *context, int32_t status);
+  /* JS mode only: called after QuickJS context creation and before guest
+   * bundle evaluation so plugins can attach native JS globals. */
+  void (*on_guest_ready)(void *context, struct JSContext *js_ctx);
+  /* JS mode only: called after boot_deferred / advance and before present
+   * (e.g. 3D scene renderers updating dynamic textures). Return
+   * POCKET_STATUS_OK (0) on success. */
+  int32_t (*before_present)(void *context, pocket_runtime *runtime);
   void *hook_context;
   /* For each cadence slot a frame overran, up to this many, the
    * application's frame runs once more without presentation (before_frame,

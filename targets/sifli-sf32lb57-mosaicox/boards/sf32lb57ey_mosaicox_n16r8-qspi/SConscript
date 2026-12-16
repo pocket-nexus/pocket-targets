@@ -1,0 +1,9 @@
+import os
+from building import *
+
+cwd = GetCurrentDir()
+path = [cwd, os.path.join(os.environ['SIFLI_SDK'], 'customer', 'boards', 'include')]
+group = DefineGroup('Drivers', Glob('./*.c'),
+                    depend=['BSP_USING_BOARD_SF32LB57EY_MOSAICOX_N16R8_QSPI'], CPPPATH=path)
+
+Return('group')

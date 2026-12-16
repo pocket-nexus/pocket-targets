@@ -114,6 +114,10 @@ void app_main(void) {
   config.before_frame = pocket_modules_before_frame;
   config.after_frame = pocket_modules_after_frame;
   config.on_request = pocket_modules_on_request;
+  if (pocket_modules_has_on_guest_ready())
+    config.on_guest_ready = pocket_modules_on_guest_ready;
+  if (pocket_modules_has_before_present())
+    config.before_present = pocket_modules_before_present;
 #if CONFIG_M5_POCKET_APP_MODE_AOT
   config.heap_limit = 4 * 1024 * 1024;
   config.task_stack_bytes = 256 * 1024;

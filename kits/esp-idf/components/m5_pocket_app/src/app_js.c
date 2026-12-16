@@ -239,20 +239,34 @@ esp_err_t m5_pocket_backend_boot(m5_pocket_app *app) {
                 "add_display");
   if (err != ESP_OK)
     return err;
-  int32_t boot = pocket_runtime_boot(js->runtime);
+  active = js;
+  err = install_namespace(pocket_guest_idf_context(js->guest));
+  if (err != ESP_OK)
+    return err;
+  if (config->on_guest_ready)
+    config->on_guest_ready(config->hook_context,
+                           pocket_guest_idf_context(js->guest));
+  int32_t boot;
+  if (config->before_present) {
+    boot = pocket_runtime_boot_deferred(js->runtime);
+    if (boot == POCKET_STATUS_OK)
+      boot = config->before_present(config->hook_context, js->runtime);
+    if (boot == POCKET_STATUS_OK)
+      boot = pocket_runtime_present(js->runtime);
+  } else {
+    boot = pocket_runtime_boot(js->runtime);
+  }
   if (boot != POCKET_STATUS_OK) {
     ESP_LOGE(TAG, "boot status %d: %s", (int)boot,
              pocket_guest_idf_error(js->guest));
     return ESP_FAIL;
   }
-  err = install_namespace(pocket_guest_idf_context(js->guest));
-  if (err == ESP_OK && config->js_texture_budget)
+  if (config->js_texture_budget)
     err = check(pocket_runtime_set_texture_budget(js->runtime,
                                                   config->js_texture_budget),
                 "set_texture_budget");
   if (err != ESP_OK)
     return err;
-  active = js;
   pocket_runtime_timing timing = {.struct_size = sizeof(timing)};
   if (pocket_runtime_get_timing(js->runtime, &timing) != POCKET_STATUS_OK)
     return ESP_FAIL;
@@ -278,7 +292,17 @@ int32_t m5_pocket_backend_tick(m5_pocket_app *app) {
   js_backend *js = app->backend;
   if (app->config.js_gc_growth)
     limit_gc_growth(js, app->config.js_gc_growth);
-  int32_t status = pocket_runtime_tick(js->runtime);
+  int32_t status;
+  if (app->config.before_present) {
+    status = pocket_runtime_advance(js->runtime);
+    if (status == POCKET_STATUS_OK)
+      status =
+          app->config.before_present(app->config.hook_context, js->runtime);
+    if (status == POCKET_STATUS_OK)
+      status = pocket_runtime_present(js->runtime);
+  } else {
+    status = pocket_runtime_tick(js->runtime);
+  }
   if (status != POCKET_STATUS_OK && app->stats.frame_errors == 0)
     ESP_LOGE(TAG, "guest: %s", pocket_guest_idf_error(js->guest));
   return status;

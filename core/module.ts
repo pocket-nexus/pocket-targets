@@ -18,8 +18,12 @@ export interface ModuleHooks {
   readonly init?: string;
   /** Called once right after `m5_pocket_app_start` succeeds. Signature: `void fn(m5_pocket_app *app)`. */
   readonly onAppStart?: string;
+  /** JS mode: called after QuickJS context creation and before guest evaluation. Signature: `void fn(void *context, struct JSContext *js_ctx)`. */
+  readonly onGuestReady?: string;
   /** Called once per frame before the app ticks. Signature: `void fn(void *context)`. */
   readonly beforeFrame?: string;
+  /** JS mode: called after `boot_deferred` / `advance` and before `present`. Signature: `int32_t fn(void *context, pocket_runtime *runtime)`. */
+  readonly beforePresent?: string;
   /** Called once per frame after presentation. Signature: `void fn(void *context, int32_t status)`. */
   readonly afterFrame?: string;
   /** Called for each queued app request string. Signature: `void fn(void *context, const m5_pocket_request *request)`. */
@@ -78,18 +82,28 @@ export interface EspIdfModuleSpec {
   readonly idfDependencies?: Readonly<Record<string, string | Readonly<Record<string, unknown>>>>;
   /** Files embedded into the `main` component via `target_add_binary_data` or `EMBED_FILES`. */
   readonly embedFiles?: readonly string[];
+  /** Extra environment variables passed to `idf.py` (e.g. `POCKET_MOTE_ROOT`). */
+  readonly env?: Readonly<Record<string, string>>;
 }
 
 /** SiFli / RT-Thread SDK integration points (SCons + Kconfig + `proj.conf`). */
 export interface SifliModuleSpec {
   /** Directories containing a `SConscript` file (relative to `root` or absolute). */
   readonly sconscripts?: readonly string[];
+  /** Individual C/assembly source files compiled into the staged SiFli application. */
+  readonly sources?: readonly string[];
   /** Extra C/C++ include directories (relative to `root` or absolute). */
   readonly includeDirs?: readonly string[];
+  /** Extra C compiler flags appended when building module sources. */
+  readonly ccflags?: readonly string[];
+  /** Linker section ordering file (`-Wl,--section-ordering-file=...`, e.g. `sram.ld`). */
+  readonly linkerOrderFile?: string;
   /** Kconfig files to source from the application Kconfig. */
   readonly kconfig?: readonly string[];
   /** `proj.conf` files or inline `CONFIG_...` lines. */
   readonly projConf?: readonly string[];
+  /** Extra environment variables passed to `scons` (e.g. `POCKET_MOTE_ROOT`). */
+  readonly env?: Readonly<Record<string, string>>;
 }
 
 /** Generic CMake integration points (HPM SDK, Pico SDK, Linux, handhelds). */
@@ -127,6 +141,8 @@ export interface NativeModuleInput {
   readonly root: string;
   readonly description?: string;
   readonly depends?: readonly PocketNativeModule[];
+  /** PocketJS host contract capabilities contributed by this module (e.g. `"ui.mote"`). */
+  readonly capabilities?: readonly string[];
   readonly hooks?: ModuleHooks;
   readonly bridge?: ModuleBridgeSpec;
   readonly espIdf?: EspIdfModuleSpec;
@@ -171,7 +187,9 @@ export function defineNativeModule(input: NativeModuleInput): PocketNativeModule
   if (input.hooks) {
     validateIdent(input.hooks.init, `${input.id}.hooks.init`);
     validateIdent(input.hooks.onAppStart, `${input.id}.hooks.onAppStart`);
+    validateIdent(input.hooks.onGuestReady, `${input.id}.hooks.onGuestReady`);
     validateIdent(input.hooks.beforeFrame, `${input.id}.hooks.beforeFrame`);
+    validateIdent(input.hooks.beforePresent, `${input.id}.hooks.beforePresent`);
     validateIdent(input.hooks.afterFrame, `${input.id}.hooks.afterFrame`);
     validateIdent(input.hooks.onRequest, `${input.id}.hooks.onRequest`);
     validateIdent(input.hooks.buttons, `${input.id}.hooks.buttons`);
@@ -309,4 +327,34 @@ export function collectBridgeSchema(
   ingest(extra, "app");
 
   return { fields, fieldTypes, events };
+}
+
+/** Collect deduplicated PocketJS host capabilities contributed by composed modules. */
+export function collectCapabilities(modules: readonly PocketNativeModule[]): readonly string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const mod of modules) {
+    for (const cap of mod.capabilities ?? []) {
+      if (!seen.has(cap)) {
+        seen.add(cap);
+        out.push(cap);
+      }
+    }
+  }
+  return out;
+}
+
+/** Collect merged build-time environment variables from composed modules. */
+export function collectModuleEnv(
+  modules: readonly PocketNativeModule[],
+  platform: "esp-idf" | "sifli",
+): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const mod of modules) {
+    const spec = platform === "esp-idf" ? mod.espIdf : mod.sifli;
+    if (spec?.env) {
+      Object.assign(env, spec.env);
+    }
+  }
+  return env;
 }

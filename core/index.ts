@@ -1,6 +1,8 @@
 export {
   POCKET_NATIVE_MODULE_KIND,
   collectBridgeSchema,
+  collectCapabilities,
+  collectModuleEnv,
   defineNativeModule,
   isNativeModule,
   resolveModulePath,
@@ -27,6 +29,7 @@ export {
   type GeneratedDispatcher,
 } from "./codegen.ts";
 export {
+  resolveComposedHostPath,
   writeAutolinkDirectory,
   writeFileIfChanged,
   type ComposableHostTarget,
