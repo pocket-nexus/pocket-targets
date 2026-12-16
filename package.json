@@ -32,5 +32,10 @@
   },
   "peerDependencies": {
     "@pocketjs/framework": ">=0.17.0"
+  },
+  "peerDependenciesMeta": {
+    "@pocketjs/framework": {
+      "optional": true
+    }
   }
 }

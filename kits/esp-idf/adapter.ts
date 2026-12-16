@@ -11,10 +11,10 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import {
-  defineHostTarget,
-  type RuntimeBuild,
-  type RuntimeBuildContext,
+import type {
+  PocketHostTarget,
+  RuntimeBuild,
+  RuntimeBuildContext,
 } from "@pocketjs/framework/host-config";
 import {
   collectBridgeSchema,
@@ -486,12 +486,13 @@ function buildTargetInternal(
     },
   };
 
-  const baseTarget = defineHostTarget({
+  const baseTarget: PocketHostTarget = {
+    kind: "pocket-host-target/1",
     host: effectiveHost,
     title: `${spec.title} (${state.mode.toUpperCase()})`,
     root: spec.root,
     build,
-  });
+  };
 
   const compose = (options: ComposeEspIdfOptions): ComposableHostTarget<ComposeEspIdfOptions> => {
     const mergedBridge: ModuleBridgeSpec | undefined =

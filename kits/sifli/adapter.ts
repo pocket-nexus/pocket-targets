@@ -15,10 +15,10 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:
 import { cpus } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import {
-  defineHostTarget,
-  type RuntimeBuild,
-  type RuntimeBuildContext,
+import type {
+  PocketHostTarget,
+  RuntimeBuild,
+  RuntimeBuildContext,
 } from "@pocketjs/framework/host-config";
 import {
   collectCapabilities,
@@ -99,6 +99,8 @@ function resolvePocketJsRoot(): string {
 function resolveSifliSdkPath(): string | undefined {
   const candidates = [
     process.env.SIFLI_SDK,
+    process.env.SIFLI_SDK_PATH,
+    process.env.RTT_ROOT,
     process.env.HOME ? join(process.env.HOME, "Documents/OpenSiFli/SiFli-SDK") : undefined,
     process.env.HOME ? join(process.env.HOME, "Documents/SiFli-SDK") : undefined,
     process.env.HOME ? join(process.env.HOME, "SiFli-SDK") : undefined,
@@ -433,12 +435,13 @@ function buildSifliTargetInternal(
     },
   };
 
-  const baseTarget = defineHostTarget({
+  const baseTarget: PocketHostTarget = {
+    kind: "pocket-host-target/1",
     host: effectiveHost,
     title: `${spec.title} (SiFli)`,
     root: spec.root,
     build,
-  });
+  };
 
   const compose = (options: ComposeSifliOptions): ComposableHostTarget<ComposeSifliOptions> =>
     buildSifliTargetInternal(spec, {
