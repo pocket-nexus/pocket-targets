@@ -1,5 +1,5 @@
 import { defineNativeModule } from "../../core/index.ts";
-import { createEspIdfBoardTarget } from "../../kits/esp-idf/index.ts";
+import { createEspIdfBoardTarget } from "../../kits/esp-idf/adapter.ts";
 
 /** Pure ESP-IDF board support component (`m5_bsp_tab5`, no PocketJS dependency). */
 export const m5stackTab5Bsp = defineNativeModule({

@@ -1,5 +1,5 @@
 import { defineNativeModule } from "../../core/index.ts";
-import { createEspIdfBoardTarget } from "../../kits/esp-idf/index.ts";
+import { createEspIdfBoardTarget } from "../../kits/esp-idf/adapter.ts";
 
 /** Pure ESP-IDF board support component (`m5_bsp_stopwatch`, no PocketJS dependency). */
 export const m5stackStopwatchBsp = defineNativeModule({
