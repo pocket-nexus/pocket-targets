@@ -1,11 +1,24 @@
 import { createSignal } from "solid-js";
-import { Text, View } from "@pocketjs/framework/solid/components";
+import { Focusable, Text, View } from "@pocketjs/framework/solid/components";
+import { onFrame } from "@pocketjs/framework/solid/lifecycle";
+import { touches } from "@pocketjs/framework/input";
 
 const ACCENT_NAMES = ["Cobalt", "Emerald", "Amber", "Rose"] as const;
 
 export function App() {
   const [count, setCount] = createSignal(0);
   const [accentIndex, setAccentIndex] = createSignal(0);
+  const [touchInfo, setTouchInfo] = createSignal("Touch ready (640x360 logical)");
+
+  onFrame(() => {
+    const active = touches();
+    if (active.length > 0) {
+      const summary = active
+        .map((c) => `#${c.id}(${Math.round(c.x)},${Math.round(c.y)})`)
+        .join(" ");
+      setTouchInfo(`Touches [${active.length}]: ${summary}`);
+    }
+  });
 
   return (
     <View class="w-full h-full flex-col justify-between p-6 bg-slate-950">
@@ -34,37 +47,40 @@ export function App() {
       </View>
 
       <View class="flex-row gap-4 items-center justify-center">
-        <View
+        <Focusable
           class={
             accentIndex() === 0
-              ? "px-6 py-4 rounded-xl bg-blue-600"
+              ? "px-6 py-4 rounded-xl bg-blue-600 active:bg-blue-400"
               : accentIndex() === 1
-                ? "px-6 py-4 rounded-xl bg-emerald-600"
+                ? "px-6 py-4 rounded-xl bg-emerald-600 active:bg-emerald-400"
                 : accentIndex() === 2
-                  ? "px-6 py-4 rounded-xl bg-amber-600"
-                  : "px-6 py-4 rounded-xl bg-rose-600"
+                  ? "px-6 py-4 rounded-xl bg-amber-600 active:bg-amber-400"
+                  : "px-6 py-4 rounded-xl bg-rose-600 active:bg-rose-400"
           }
           onPress={() => setCount((n) => n + 1)}
         >
           <Text class="text-xl text-white font-bold">Tap Count: {count()}</Text>
-        </View>
-        <View
-          class="px-5 py-4 rounded-xl bg-slate-800"
+        </Focusable>
+        <Focusable
+          class="px-5 py-4 rounded-xl bg-slate-800 active:bg-slate-600"
           onPress={() => setAccentIndex((i) => (i + 1) % ACCENT_NAMES.length)}
         >
           <Text class="text-base text-slate-100 font-bold">Switch Accent</Text>
-        </View>
-        <View
-          class="px-5 py-4 rounded-xl bg-slate-900"
+        </Focusable>
+        <Focusable
+          class="px-5 py-4 rounded-xl bg-slate-900 active:bg-slate-700"
           onPress={() => setCount(0)}
         >
           <Text class="text-base text-slate-400 font-bold">Reset</Text>
-        </View>
+        </Focusable>
       </View>
 
-      <Text class="text-xs text-slate-500">
-        Zero-SDK repack: pocket +m5stack-tab5 pack --deploy -- --app-only
-      </Text>
+      <View class="flex-row justify-between items-center">
+        <Text class="text-xs text-slate-300">{touchInfo()}</Text>
+        <Text class="text-xs text-slate-500">
+          pocket +m5stack-tab5 pack --deploy -- --app-only
+        </Text>
+      </View>
     </View>
   );
 }
