@@ -11,18 +11,11 @@
     "animation": "repaint"
   },
   "panel": {
-    "primary": [1280, 720]
+    "primary": [720, 1280]
   },
-  "capabilities": [
-    "input.touch",
-    "text.glyphs.baked"
-  ],
-  "limits": {
-    "packageBytes": 8388544,
-    "heapBytes": 25165824
-  },
+  "capabilities": ["input.touch", "text.glyphs.baked"],
   "input": {
-    "touchContacts": 5,
+    "touchContacts": 1,
     "coordinateBits": 10
   }
 }

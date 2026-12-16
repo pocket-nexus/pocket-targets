@@ -1,73 +1,141 @@
-# @pocketjs/targets
+# pocket-targets (`@pocketjs/targets`)
 
-Standalone hardware targets, prebuilt generic runtimes, and zero-SDK repacking/flashing adapters for PocketJS.
+Composable hardware targets, board BSP components, dual-mode (JS / MicroTS AOT)
+host kits, and cross-build-system autolink adapters for
+[PocketJS](https://github.com/pocket-nexus/pocketjs).
 
-**Application developers install `@pocketjs/targets`, import a target into `pocket.host.config.ts`, and run `pocket pack --deploy` without installing ESP-IDF, Rust, or device SDKs.**
+Instead of assuming one monolithic prebuilt runtime per board, `@pocketjs/targets`
+distributes **composable building blocks** (board BSPs, host runtime kits,
+optional peripheral bridges, and build-system adapters) as a single npm package
+so downstream firmware repositories keep UI code and only their own custom
+native plugins.
 
-## Supported targets
+## Architecture
 
-| Target | Hardware | Export | Contract |
-| --- | --- | --- | --- |
-| **M5Stack Tab5** | ESP32-P4, 1280×720 MIPI-DSI (640×360 @ 2×), dual-core PPA, multi-touch | `@pocketjs/targets/m5stack-tab5` | `targets/m5stack-tab5/pocket.host.json` |
+1. **Unified package distribution (`package.json` / `bun.lock`)**: board BSP C
+   sources, Rust AOT crates, Kconfig/SCons/CMake/Devicetree integration files,
+   and TypeScript definitions ship and version-lock together without git
+   submodules or per-SDK package registries.
+2. **Platform-agnostic native module composition (`core/`)**: every BSP,
+   peripheral bridge, or app-local native plugin declares a `PocketNativeModule`
+   with dependency ordering (`depends`), lifecycle hooks (`init`, `onAppStart`,
+   `beforeFrame`, `afterFrame`, `onRequest`, `buttons`), device-bridge schemas
+   (`bridge`), and build-system mount points (`espIdf`, `sifli`, `cmake`,
+   `zephyr`, `cargo`).
+3. **Thin SDK adapters (`kits/`)**: translate the resolved module DAG into
+   native build-system glue without replacing the underlying SDK toolchain:
+   - **Managed Prebuild (`pocket build` / `pocket build --deploy`)**: generates
+     a staging project under `.pocket-build/` (including an auto-generated
+     MicroTS AOT Cargo workspace in AOT mode) and invokes native `idf.py`.
+   - **Bare Native Engineering (`pocket-targets-sync`)**: writes
+     `autolink.cmake` / `autolink_scons.py` / `pocket_modules_gen.{h,c}` /
+     merged Kconfig so existing `idf.py`, `scons`, `west`, `cmake`, or `cargo`
+     projects include `@pocketjs/targets` with one line.
 
-## Use in an application
+## Supported Targets
+
+| Target | Import | SoC | Display | Modes | Optional Peripheral Module |
+| --- | --- | --- | --- | --- | --- |
+| M5Stack Tab5 | `@pocketjs/targets/m5stack-tab5` | ESP32-P4 | 5" 720×1280 MIPI-DSI (640×360 @2x landscape), touch | JS, AOT | `m5stackTab5Peripherals` |
+| M5Stack StopWatch (C152) | `@pocketjs/targets/m5stack-stopwatch` | ESP32-S3 | 1.75" 466×466 round AMOLED (TE-synced), touch | JS, AOT | — |
+| M5Stack StickS3 (K150) | `@pocketjs/targets/m5stack-sticks3` | ESP32-S3 | 1.14" 135×240 IPS | JS, AOT | `m5stackStickS3Peripherals` |
+| M5Stack CoreP4X (C157) | `@pocketjs/targets/m5stack-corep4x` | ESP32-P4 rev 3 | 2.64" 480×480 MIPI-DSI (dual-FB), touch | JS, AOT | — |
+| M5Stack AtomS3 / AtomS3R | `@pocketjs/targets/m5stack-atoms3` | ESP32-S3 (no PSRAM) | 0.85" 128×128 IPS | AOT | `m5stackAtomS3Peripherals` |
+
+## Usage
+
+### 1. Managed Prebuild (`pocket build`)
+
+Pure UI app or board-peripheral app (zero CMake, partitions, `main.c`, or AOT
+crate boilerplate in your firmware repository):
 
 ```ts
-// pocket.host.config.ts
 import { defineHostConfig } from "@pocketjs/framework/host-config";
-import { m5stackTab5 } from "@pocketjs/targets/m5stack-tab5";
+import { m5stackStickS3, m5stackStickS3Peripherals } from "@pocketjs/targets/m5stack-sticks3";
 
 export default defineHostConfig({
-  hosts: ["psp", m5stackTab5],
+  host: m5stackStickS3.compose({
+    mode: "aot", // or "js"
+    modules: [m5stackStickS3Peripherals],
+  }),
   app: {
-    id: "dev.example.tab5.hello",
-    title: "Tab5 Hello",
+    id: "com.example.sticks3.app",
+    title: "StickS3 App",
     version: "0.1.0",
     entry: "main.tsx",
-    output: "tab5-hello",
+    output: "sticks3-app",
     framework: "solid",
-    viewport: { logical: [640, 360], presentation: "native" },
-    features: ["input.touch", "text.glyphs.baked"],
+    viewport: { fixed: { logical: [135, 240], presentation: "native" } },
+    features: ["input.buttons", "text.glyphs.baked"],
+    tickHz: 30,
+    aot: true,
+    model: "compiled",
   },
 });
 ```
 
-```sh
-# Check and compile against M5Stack Tab5
-pocket +m5stack-tab5 check
+Compose your own product-local native C plugin (such as a custom Wi-Fi portal,
+audio codec, or sensor service) directly alongside a board target:
 
-# Pack a flashable 0x0 merged firmware image (auto-downloads & caches the Tab5 generic runtime)
-pocket +m5stack-tab5 pack --out dist/tab5-hello.bin
+```ts
+import { defineHostConfig } from "@pocketjs/framework/host-config";
+import { defineNativeModule } from "@pocketjs/targets/core";
+import { m5stackStopwatch, m5stackStopwatchHost } from "@pocketjs/targets/m5stack-stopwatch";
 
-# First-time flash (writes bootloader, partition table, runtime and pocket_app; preserves nvs)
-pocket +m5stack-tab5 pack --deploy -- --port /dev/cu.usbmodem1101
+const badgePlugin = defineNativeModule({
+  id: "stopwatch-badge",
+  root: import.meta.dir,
+  depends: [m5stackStopwatchHost],
+  espIdf: {
+    components: ["./native/badge"],
+    requires: ["badge"],
+    idfDependencies: { "espressif/esp_jpeg": "1.3.2" },
+  },
+  hooks: {
+    headers: ["badge_plugin.h"],
+    init: "badge_plugin_init",
+    onAppStart: "badge_plugin_set_app",
+    beforeFrame: "badge_plugin_before_frame",
+    onRequest: "badge_plugin_on_request",
+  },
+  bridge: {
+    fields: ["badgeSlots", "badgeActive", "apSsid", "apMessage"],
+    events: [{ event: "badgeClosed", field: "badgeClosed", op: "increment" }],
+  },
+});
 
-# Fast iteration flash (writes only the pocket_app XIP partition; ~4 seconds)
-pocket +m5stack-tab5 pack --deploy -- --app-only --port /dev/cu.usbmodem1101
+export default defineHostConfig({
+  host: m5stackStopwatch.compose({ mode: "aot", modules: [badgePlugin] }),
+  app: { /* ... */ },
+});
 ```
 
-## How XIP partition repacking works
-
-The generic Tab5 firmware links PocketJS's `platforms/esp-idf` components (`pocket_runtime`, `pocket_guest_quickjs`, `pocket_render_esp_ppa`, `pocket_display_esp_dpi`, `pocket_runner`) and mounts the `pocket_app` data partition (`0x410000`, 8 MiB) via `esp_partition_mmap`.
-
-`pocket pack` wraps the compiled `.pkb` bundle with a 64-byte `PKBS` slot header (64-byte aligned payload + FNV-1a64 integrity check) and merges it with the prebuilt bootloader, partition table and factory firmware in pure TypeScript (`kit/esp32/repack.ts`, Web-platform APIs only).
-
-## Build the Tab5 generic runtime from source
-
-Requires ESP-IDF 6.0+ (`source $IDF_PATH/export.sh`), Rust with `riscv32imafc-unknown-none-elf`, and a PocketJS checkout (`POCKETJS_ROOT`):
+Build and flash:
 
 ```sh
-POCKETJS_ROOT=/path/to/pocketjs \
-  pocket build --config targets/m5stack-tab5/pocket.host.config.ts \
-  --generic --out dist/m5stack-tab5
+pocket build --deploy -- --port /dev/cu.usbmodem...
 ```
 
-Then pack against the local runtime without publishing a release:
+### 2. Bare Native Engineering (`pocket-targets-sync`)
+
+If an existing `idf.py`, `scons`, `west`, `cmake`, or `cargo` project owns its
+top-level build entry, generate autolink manifests instead:
 
 ```sh
-pocket +m5stack-tab5 pack --runtime dist/m5stack-tab5/runtime --out dist/app.bin
+bunx pocket-targets-sync --config pocket.host.config.ts --out .pocket-build/autolink
 ```
 
-## Add your own target (in this repo or your own package)
+Include `.pocket-build/autolink/autolink.cmake` (or `autolink_scons.py`) in your
+native project and continue running `idf.py`, `scons`, or `west` directly.
 
-Any third-party repository can define a target with `createEsp32Target()` from `@pocketjs/targets/kit/esp32` (or `defineHostTarget()` from `@pocketjs/framework/host-config`) and publish its own `pocket-runtime-release/1` release via `prepareRuntimeRelease()` from `@pocketjs/framework/runtime-release`.
+## Development
+
+```sh
+bun test
+bun run typecheck
+```
+
+## License
+
+MIT. Board support files derived from M5Stack, Espressif, and Bosch Sensortec
+retain their original SPDX headers and licenses under each board's `bsp/` directory.

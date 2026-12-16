@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Clone PocketJS (external host targets)
+        run: git clone --depth 1 https://github.com/pocket-nexus/pocketjs.git /tmp/pocketjs
+      - name: Link @pocketjs/framework
+        run: |
+          mkdir -p node_modules/@pocketjs
+          ln -sfn /tmp/pocketjs node_modules/@pocketjs/framework
+      - run: bun test
+      - run: bunx tsc --noEmit

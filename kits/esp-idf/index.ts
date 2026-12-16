@@ -1,0 +1,27 @@
+export {
+  createEspIdfBoardTarget,
+  m5PocketAppModule,
+  resolvePocketJsRoot,
+  stageEspIdfProject,
+  type ComposeEspIdfOptions,
+  type EspIdfBoardSpec,
+  type EspIdfChip,
+  type StagedEspIdfProject,
+  type StageProjectParams,
+} from "./adapter.ts";
+export {
+  discoverAotModel,
+  generateAotWorkspace,
+  type AotWorkspaceOptions,
+  type DiscoveredAotModel,
+} from "./aot-gen.ts";
+export {
+  deployEspIdfBuild,
+  mergeEspIdfBinary,
+  parseEspIdfFlashArgs,
+  readFlasherArgs,
+  resolveEsptoolCommand,
+  type FlasherArgsJson,
+  type ParsedFlashArgs,
+} from "./flash.ts";
+export { connectDevice, type DeviceHost, type M5Namespace } from "./bridge.ts";

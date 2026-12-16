@@ -1,2 +1,37 @@
-export { m5stackTab5 } from "./targets/m5stack-tab5/index.ts";
-export { createEsp32Target, type Esp32TargetOptions } from "./kit/esp32/index.ts";
+export * from "./core/index.ts";
+export {
+  connectDevice,
+  createEspIdfBoardTarget,
+  m5PocketAppModule,
+  type ComposeEspIdfOptions,
+  type DeviceHost,
+  type EspIdfBoardSpec,
+  type EspIdfChip,
+  type M5Namespace,
+} from "./kits/esp-idf/index.ts";
+export {
+  m5stackTab5,
+  m5stackTab5Bsp,
+  m5stackTab5Host,
+  m5stackTab5Peripherals,
+} from "./targets/m5stack-tab5/index.ts";
+export {
+  m5stackStopwatch,
+  m5stackStopwatchBsp,
+  m5stackStopwatchHost,
+} from "./targets/m5stack-stopwatch/index.ts";
+export {
+  m5stackStickS3,
+  m5stackStickS3Bsp,
+  m5stackStickS3Peripherals,
+} from "./targets/m5stack-sticks3/index.ts";
+export {
+  m5stackCoreP4X,
+  m5stackCoreP4XBsp,
+  m5stackCoreP4XHost,
+} from "./targets/m5stack-corep4x/index.ts";
+export {
+  m5stackAtomS3,
+  m5stackAtomS3Bsp,
+  m5stackAtomS3Peripherals,
+} from "./targets/m5stack-atoms3/index.ts";

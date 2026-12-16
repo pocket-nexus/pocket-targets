@@ -12,7 +12,8 @@
   },
   "include": [
     "index.ts",
-    "kit/**/*.ts",
+    "core/**/*.ts",
+    "kits/**/*.ts",
     "targets/**/*.ts",
     "tools/**/*.ts",
     "tests/**/*.ts"
@@ -21,6 +22,7 @@
     "node_modules",
     "**/managed_components",
     "**/build",
+    "**/target",
     ".pocket-build",
     "dist"
   ]

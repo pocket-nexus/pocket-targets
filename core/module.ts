@@ -1,0 +1,312 @@
+// Platform-agnostic composable native module definitions and DAG resolution.
+//
+// A `PocketNativeModule` describes one reusable native building block — a board
+// BSP, a host runtime kit, an optional hardware peripheral service, or a
+// product-local native plugin — distributed via npm/workspace packages and
+// composed across build systems (ESP-IDF, SiFli SCons, CMake, Zephyr, Cargo).
+import { isAbsolute, resolve } from "node:path";
+
+export const POCKET_NATIVE_MODULE_KIND = "pocket-native-module/1" as const;
+
+export type NativePlatformKind = "esp-idf" | "sifli" | "cmake" | "zephyr" | "cargo";
+
+/** Lifecycle hooks a native module contributes to the composed firmware host. */
+export interface ModuleHooks {
+  /** Headers to `#include` before invoking the hook symbols below. */
+  readonly headers?: readonly string[];
+  /** Called once after board display/input bring-up and before `m5_pocket_app_start`. Signature: `void fn(void)`. */
+  readonly init?: string;
+  /** Called once right after `m5_pocket_app_start` succeeds. Signature: `void fn(m5_pocket_app *app)`. */
+  readonly onAppStart?: string;
+  /** Called once per frame before the app ticks. Signature: `void fn(void *context)`. */
+  readonly beforeFrame?: string;
+  /** Called once per frame after presentation. Signature: `void fn(void *context, int32_t status)`. */
+  readonly afterFrame?: string;
+  /** Called for each queued app request string. Signature: `void fn(void *context, const m5_pocket_request *request)`. */
+  readonly onRequest?: string;
+  /** Polls held `POCKET_BTN_*` bits; results across modules are bitwise-OR'd. Signature: `uint32_t fn(void *context)`. */
+  readonly buttons?: string;
+}
+
+export type BridgeFieldKind =
+  | "i32"
+  | "u32"
+  | "f32"
+  | "f64"
+  | "bool"
+  | "string"
+  | "f32[]"
+  | "i32[]";
+
+/** Declarative event mapping for auto-generated AOT `DeviceApp::event` glue. */
+export interface BridgeEventBinding {
+  /** Bridge event name emitted via `m5_pocket_bridge_post_event(name, value)`. */
+  readonly event: string;
+  /** Target `device.ts` field name (`device_<field>_mut()`). */
+  readonly field: string;
+  /**
+   * How the numeric event payload updates `field`:
+   * - `"increment"`: `*model.device_<field>_mut() += 1`
+   * - `"add"`: `*model.device_<field>_mut() += event.number() as i32`
+   * - `"set"`: `*model.device_<field>_mut() = event.number() as i32`
+   * - `"push"`: `model.device_<field>_mut().push(event.number() as i32)`
+   */
+  readonly op: "increment" | "add" | "set" | "push";
+}
+
+/** Device-bridge schema exported by a module for JS typing and AOT codegen. */
+export interface ModuleBridgeSpec {
+  /** Field names (or name -> type map) written by this module into `device.ts`. */
+  readonly fields?: readonly string[] | Readonly<Record<string, BridgeFieldKind>>;
+  /** Declarative event bindings into `device.ts` fields. */
+  readonly events?: readonly BridgeEventBinding[];
+}
+
+/** ESP-IDF build-system integration points (CMake + Kconfig + Component Registry). */
+export interface EspIdfModuleSpec {
+  /** ESP-IDF component directories (relative to `root` or absolute). */
+  readonly components?: readonly string[];
+  /** Component names required by the composed `main` component. */
+  readonly requires?: readonly string[];
+  /** `sdkconfig.defaults` files (relative to `root` or absolute). */
+  readonly sdkconfigDefaults?: readonly string[];
+  /** Inline Kconfig lines appended after `sdkconfigDefaults`. */
+  readonly sdkconfig?: readonly string[];
+  /** Custom partition table CSV path (relative to `root` or absolute). */
+  readonly partitions?: string;
+  /** Extra ESP Component Registry dependencies merged into `main/idf_component.yml`. */
+  readonly idfDependencies?: Readonly<Record<string, string | Readonly<Record<string, unknown>>>>;
+  /** Files embedded into the `main` component via `target_add_binary_data` or `EMBED_FILES`. */
+  readonly embedFiles?: readonly string[];
+}
+
+/** SiFli / RT-Thread SDK integration points (SCons + Kconfig + `proj.conf`). */
+export interface SifliModuleSpec {
+  /** Directories containing a `SConscript` file (relative to `root` or absolute). */
+  readonly sconscripts?: readonly string[];
+  /** Extra C/C++ include directories (relative to `root` or absolute). */
+  readonly includeDirs?: readonly string[];
+  /** Kconfig files to source from the application Kconfig. */
+  readonly kconfig?: readonly string[];
+  /** `proj.conf` files or inline `CONFIG_...` lines. */
+  readonly projConf?: readonly string[];
+}
+
+/** Generic CMake integration points (HPM SDK, Pico SDK, Linux, handhelds). */
+export interface CmakeModuleSpec {
+  /** CMake subdirectories added via `add_subdirectory`. */
+  readonly subdirectories?: readonly string[];
+  /** CMake library targets linked into the host executable. */
+  readonly linkTargets?: readonly string[];
+  /** Public include directories. */
+  readonly includeDirs?: readonly string[];
+  /** CMake cache / compile definitions. */
+  readonly definitions?: Readonly<Record<string, string>>;
+}
+
+/** Zephyr RTOS integration points (West + CMake + Kconfig + Devicetree). */
+export interface ZephyrModuleSpec {
+  /** Directories appended to `ZEPHYR_EXTRA_MODULES`. */
+  readonly moduleDirs?: readonly string[];
+  /** Kconfig `prj.conf` fragments (file paths or inline `CONFIG_...` lines). */
+  readonly prjConf?: readonly string[];
+  /** Devicetree `.overlay` files (relative to `root` or absolute). */
+  readonly dtsOverlays?: readonly string[];
+}
+
+/** Rust / Cargo integration points (Embassy, AOT host crates). */
+export interface CargoModuleSpec {
+  /** Crate name -> path (relative to `root` or absolute). */
+  readonly crates?: Readonly<Record<string, string>>;
+  /** Cargo features enabled on the root firmware crate. */
+  readonly features?: readonly string[];
+}
+
+export interface NativeModuleInput {
+  readonly id: string;
+  readonly root: string;
+  readonly description?: string;
+  readonly depends?: readonly PocketNativeModule[];
+  readonly hooks?: ModuleHooks;
+  readonly bridge?: ModuleBridgeSpec;
+  readonly espIdf?: EspIdfModuleSpec;
+  readonly sifli?: SifliModuleSpec;
+  readonly cmake?: CmakeModuleSpec;
+  readonly zephyr?: ZephyrModuleSpec;
+  readonly cargo?: CargoModuleSpec;
+}
+
+export interface PocketNativeModule extends NativeModuleInput {
+  readonly kind: typeof POCKET_NATIVE_MODULE_KIND;
+}
+
+const MODULE_ID_RE = /^[a-z0-9][a-z0-9_-]*$/;
+const C_IDENT_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+function validateIdent(value: string | undefined, label: string): void {
+  if (value !== undefined && !C_IDENT_RE.test(value)) {
+    throw new TypeError(`${label} must be a valid C identifier, got "${value}"`);
+  }
+}
+
+export function isNativeModule(value: unknown): value is PocketNativeModule {
+  return Boolean(
+    value &&
+      typeof value === "object" &&
+      (value as { kind?: unknown }).kind === POCKET_NATIVE_MODULE_KIND,
+  );
+}
+
+/** Declare a reusable, platform-agnostic native module for target composition. */
+export function defineNativeModule(input: NativeModuleInput): PocketNativeModule {
+  if (!input || typeof input !== "object") {
+    throw new TypeError("defineNativeModule expects a module specification object");
+  }
+  if (!MODULE_ID_RE.test(input.id)) {
+    throw new TypeError(`native module id must match ${MODULE_ID_RE}, got "${input.id}"`);
+  }
+  if (typeof input.root !== "string" || !input.root.trim()) {
+    throw new TypeError(`native module "${input.id}" requires a non-empty root directory`);
+  }
+  if (input.hooks) {
+    validateIdent(input.hooks.init, `${input.id}.hooks.init`);
+    validateIdent(input.hooks.onAppStart, `${input.id}.hooks.onAppStart`);
+    validateIdent(input.hooks.beforeFrame, `${input.id}.hooks.beforeFrame`);
+    validateIdent(input.hooks.afterFrame, `${input.id}.hooks.afterFrame`);
+    validateIdent(input.hooks.onRequest, `${input.id}.hooks.onRequest`);
+    validateIdent(input.hooks.buttons, `${input.id}.hooks.buttons`);
+  }
+  if (input.depends) {
+    for (const dep of input.depends) {
+      if (!isNativeModule(dep)) {
+        throw new TypeError(`native module "${input.id}" depends on an invalid module entry`);
+      }
+    }
+  }
+  return Object.freeze({
+    ...input,
+    kind: POCKET_NATIVE_MODULE_KIND,
+    root: resolve(input.root),
+  });
+}
+
+/** Resolve a path relative to a native module's `root`. */
+export function resolveModulePath(mod: Pick<PocketNativeModule, "root">, path: string): string {
+  return isAbsolute(path) ? path : resolve(mod.root, path);
+}
+
+/**
+ * Topologically resolve a list of native modules and their transitive `depends`.
+ * Dependencies always precede dependents; duplicate `(id, root)` references are
+ * deduplicated while conflicting IDs or dependency cycles throw deterministically.
+ */
+export function resolveModules(modules: readonly PocketNativeModule[]): readonly PocketNativeModule[] {
+  const byId = new Map<string, PocketNativeModule>();
+  const visiting = new Set<string>();
+  const visited = new Set<string>();
+  const ordered: PocketNativeModule[] = [];
+  const stack: string[] = [];
+
+  const visit = (mod: PocketNativeModule) => {
+    if (!isNativeModule(mod)) {
+      throw new TypeError("resolveModules expects PocketNativeModule entries created with defineNativeModule()");
+    }
+    const existing = byId.get(mod.id);
+    if (existing && existing.root !== mod.root) {
+      throw new Error(
+        `conflicting native module id "${mod.id}": ${existing.root} vs ${mod.root}`,
+      );
+    }
+    if (visited.has(mod.id)) return;
+    if (visiting.has(mod.id)) {
+      const cycleStart = stack.indexOf(mod.id);
+      const cycle = [...stack.slice(cycleStart), mod.id].join(" -> ");
+      throw new Error(`native module dependency cycle: ${cycle}`);
+    }
+    byId.set(mod.id, mod);
+    visiting.add(mod.id);
+    stack.push(mod.id);
+    for (const dep of mod.depends ?? []) {
+      visit(dep);
+    }
+    stack.pop();
+    visiting.delete(mod.id);
+    visited.add(mod.id);
+    ordered.push(mod);
+  };
+
+  for (const mod of modules) {
+    visit(mod);
+  }
+  return ordered;
+}
+
+export interface ResolvedBridgeSchema {
+  readonly fields: readonly string[];
+  readonly fieldTypes: Readonly<Record<string, BridgeFieldKind>>;
+  readonly events: readonly BridgeEventBinding[];
+}
+
+/** Collect and deduplicate bridge field and event declarations across modules. */
+export function collectBridgeSchema(
+  modules: readonly PocketNativeModule[],
+  extra?: ModuleBridgeSpec,
+): ResolvedBridgeSchema {
+  const fields: string[] = [];
+  const fieldSet = new Set<string>();
+  const fieldTypes: Record<string, BridgeFieldKind> = {};
+  const events: BridgeEventBinding[] = [];
+  const eventKeys = new Set<string>();
+
+  const ingest = (spec: ModuleBridgeSpec | undefined, owner: string) => {
+    if (!spec) return;
+    if (spec.fields) {
+      if (Array.isArray(spec.fields)) {
+        for (const name of spec.fields) {
+          if (!C_IDENT_RE.test(name)) {
+            throw new TypeError(`${owner}: invalid bridge field name "${name}"`);
+          }
+          if (!fieldSet.has(name)) {
+            fieldSet.add(name);
+            fields.push(name);
+          }
+        }
+      } else {
+        for (const [name, kind] of Object.entries(
+          spec.fields as Readonly<Record<string, BridgeFieldKind>>,
+        )) {
+          if (!C_IDENT_RE.test(name)) {
+            throw new TypeError(`${owner}: invalid bridge field name "${name}"`);
+          }
+          if (fieldTypes[name] && fieldTypes[name] !== kind) {
+            throw new Error(
+              `conflicting bridge field type for "${name}": ${fieldTypes[name]} vs ${kind}`,
+            );
+          }
+          fieldTypes[name] = kind;
+          if (!fieldSet.has(name)) {
+            fieldSet.add(name);
+            fields.push(name);
+          }
+        }
+      }
+    }
+    for (const ev of spec.events ?? []) {
+      if (!C_IDENT_RE.test(ev.field)) {
+        throw new TypeError(`${owner}: invalid bridge event target field "${ev.field}"`);
+      }
+      const key = `${ev.event}:${ev.field}:${ev.op}`;
+      if (!eventKeys.has(key)) {
+        eventKeys.add(key);
+        events.push(ev);
+      }
+    }
+  };
+
+  for (const mod of modules) {
+    ingest(mod.bridge, mod.id);
+  }
+  ingest(extra, "app");
+
+  return { fields, fieldTypes, events };
+}

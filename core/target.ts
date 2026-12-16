@@ -1,0 +1,56 @@
+// Composable target contract: a `PocketHostTarget` that exposes its resolved
+// platform/modules and supports `.compose(options)` / `.syncAutolink(outDir)`.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import type { PocketHostTarget } from "@pocketjs/framework/host-config";
+import { generateAutolinkArtifacts, type AutolinkOptions } from "./codegen.ts";
+import type { NativePlatformKind, PocketNativeModule } from "./module.ts";
+
+export interface ComposableHostTarget<TComposeOptions = unknown> extends PocketHostTarget {
+  readonly id: string;
+  readonly platform: NativePlatformKind;
+  readonly modules: readonly PocketNativeModule[];
+  /** Return a new composed `PocketHostTarget` with extra modules or build overrides. */
+  compose(options: TComposeOptions): ComposableHostTarget<TComposeOptions>;
+  /** Alias for `compose`. */
+  extend(options: TComposeOptions): ComposableHostTarget<TComposeOptions>;
+  /**
+   * Write Bare-mode autolink artifacts (`autolink.cmake`, `autolink_scons.py`,
+   * `pocket_modules_gen.{h,c}`, merged Kconfig) into `outDir` so an external
+   * native project (`idf.py`, `scons`, `west`, `cmake`, `cargo`) can include
+   * this composed target directly.
+   */
+  syncAutolink(outDir: string, options?: AutolinkOptions): string[];
+}
+
+/** Write a file only when its bytes changed, preserving Ninja/Make/Cargo timestamps. */
+export function writeFileIfChanged(path: string, content: string): boolean {
+  try {
+    const existing = readFileSync(path, "utf8");
+    if (existing === content) return false;
+  } catch {
+    // file does not exist yet
+  }
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, content, "utf8");
+  return true;
+}
+
+/** Materialize generated autolink files for a platform into `outDir`. */
+export function writeAutolinkDirectory(
+  modules: readonly PocketNativeModule[],
+  platform: NativePlatformKind,
+  outDir: string,
+  options: AutolinkOptions = {},
+): string[] {
+  const dir = resolve(outDir);
+  mkdirSync(dir, { recursive: true });
+  const files = generateAutolinkArtifacts(modules, platform, options);
+  const written: string[] = [];
+  for (const [name, content] of files) {
+    const target = join(dir, name);
+    writeFileIfChanged(target, content);
+    written.push(target);
+  }
+  return written;
+}
