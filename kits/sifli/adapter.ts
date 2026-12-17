@@ -45,7 +45,7 @@ export interface SifliBoardSpec {
   readonly chip: string;
   /** Flash memory kind passed to `sftool -m` (e.g. `"nor"`). */
   readonly memory?: string;
-  /** Rust target triple for `programs/sifli/archive` (default `"thumbv8m.main-none-eabihf"`). */
+  /** Rust target triple for PocketJS's `programs/sifli/archive` (default `"thumbv8m.main-none-eabihf"`). */
   readonly rustTarget?: string;
   /** Board directory inside `@pocketjs/targets/targets/<id>`. */
   readonly root: string;

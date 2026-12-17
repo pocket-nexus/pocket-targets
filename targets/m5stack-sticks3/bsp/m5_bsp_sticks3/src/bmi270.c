@@ -11,8 +11,8 @@
  * bmi2_write_config_file), without re-enabling advanced power save; the
  * sensor settings are those of configure_bmi2_sensor() in
  * lbuque/BMI270_BMM150_Sensor 0.1.2. The device runs at 400 kHz.
- * Copied from platforms/esp-idf/m5_bsp_stopwatch/src/bmi270.c; the symbol
- * prefix changed and the I2C address became a parameter.
+ * Copied from targets/m5stack-stopwatch/bsp/m5_bsp_stopwatch/src/bmi270.c;
+ * the symbol prefix changed and the I2C address became a parameter.
  */
 #include "bmi270.h"
 

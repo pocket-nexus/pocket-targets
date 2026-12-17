@@ -9,8 +9,8 @@
  * Minimal BMI270 driver: the register sequence of the Bosch SensorAPI
  * bmi270_init() and the sensor configuration of lbuque/BMI270_BMM150_Sensor
  * 0.1.2 (src/bmi270_bmm150.c, configure_bmi2_sensor). Copied from
- * platforms/esp-idf/m5_bsp_stopwatch/src/bmi270.h with the symbol prefix
- * changed.
+ * targets/m5stack-stopwatch/bsp/m5_bsp_stopwatch/src/bmi270.h with the symbol
+ * prefix changed.
  */
 #pragma once
 

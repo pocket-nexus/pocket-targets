@@ -11,8 +11,9 @@
  * bmi2_write_config_file), without re-enabling advanced power save; the
  * sensor settings are those of configure_bmi2_sensor() in
  * lbuque/BMI270_BMM150_Sensor 0.1.2. The device runs at 400 kHz.
- * Copied from platforms/esp-idf/m5_bsp_sticks3/src/bmi270.c (itself a copy
- * of the StopWatch BSP's driver) with the symbol prefix changed.
+ * Copied from targets/m5stack-sticks3/bsp/m5_bsp_sticks3/src/bmi270.c
+ * (itself a copy of the StopWatch BSP's driver) with the symbol prefix
+ * changed.
  */
 #include "bmi270.h"
 

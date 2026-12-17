@@ -1,6 +1,6 @@
 /*
  * The C ABI between m5_pocket_app and an AOT application library
- * (platforms/rust/m5_pocket_aot, exported by its `export_app!` macro).
+ * (kits/esp-idf/rust/m5_pocket_aot, exported by its `export_app!` macro).
  * m5_pocket_app calls these functions in AOT mode; a program does not.
  *
  * The library adapts the C display, renderer and input vtables to its Rust
