@@ -3,9 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "pocket +m5stack-tab5 check",
-    "compile": "pocket +m5stack-tab5 compile",
-    "pack": "pocket +m5stack-tab5 pack --out dist/tab5-hello.bin",
-    "flash": "pocket +m5stack-tab5 pack --deploy -- --app-only"
+    "check": "pocket check",
+    "build": "pocket build",
+    "flash": "pocket build --deploy --"
   }
 }

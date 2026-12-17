@@ -26,7 +26,7 @@ export function App() {
         <View class="flex-col gap-1">
           <Text class="text-2xl text-white font-bold">M5Stack Tab5</Text>
           <Text class="text-sm text-slate-400">
-            PocketJS Generic Board Runtime · 1280×720 PPA · XIP pocket_app
+            PocketJS · @pocketjs/targets · 1280×720 PPA
           </Text>
         </View>
         <View
@@ -78,7 +78,7 @@ export function App() {
       <View class="flex-row justify-between items-center">
         <Text class="text-xs text-slate-300">{touchInfo()}</Text>
         <Text class="text-xs text-slate-500">
-          pocket +m5stack-tab5 pack --deploy -- --app-only
+          pocket build --deploy
         </Text>
       </View>
     </View>
