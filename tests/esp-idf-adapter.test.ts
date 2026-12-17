@@ -154,6 +154,42 @@ impl AppModel {
     }
   });
 
+  test("AOT workspace codegen gives an app without a compiled model a NoModel and binds no bridge data", () => {
+    const dir = mkdtempSync(join(tmpdir(), "pocket-targets-aot-nomodel-"));
+    try {
+      // MicroTS output of an app without `model: "compiled"`: views, no AppModel.
+      const aotDir = join(dir, "aot");
+      mkdirSync(aotDir, { recursive: true });
+      writeFileSync(join(aotDir, "app.rs"), "pub trait AppViewModel {}\npub struct AppApp<M, H>(M, H);\n");
+      expect(discoverAotModel(aotDir).hasModel).toBe(false);
+
+      const ws = generateAotWorkspace({
+        workspaceDir: join(dir, "ws"),
+        pocketjsRoot: "/fake/pocketjs",
+        aotDir,
+        appName: "tab5-plain",
+        bridge: {
+          fields: ["pointerX", "hostAttached"],
+          fieldTypes: {},
+          events: [{ event: "powerKey", field: "powerClicks", op: "increment" }],
+        },
+      });
+
+      const libRs = readFileSync(join(ws, "src/lib.rs"), "utf8");
+      expect(libRs).toContain("pub struct NoModel;");
+      expect(libRs).toContain("impl generated::AppViewModel for NoModel {}");
+      expect(libRs).toContain("type App = generated::AppApp<NoModel, AotHost>;");
+      expect(libRs).toContain("            NoModel,\n");
+      expect(libRs).not.toContain("AppApp<(), AotHost>");
+      expect(libRs).not.toContain("device_fields");
+      expect(libRs).not.toContain("device_pointerX_mut");
+      expect(libRs).not.toContain("powerKey");
+      expect(libRs).toContain("        None");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("stageEspIdfProject generates complete staging project and detects mode switches", () => {
     const dir = mkdtempSync(join(tmpdir(), "pocket-targets-stage-"));
     try {

@@ -312,6 +312,8 @@ pocket_bridge_post_event("powerKey", 1);   // 进入队列，只投递一次
   并把 `takeRequests()` 返回的字符串传给原生请求处理函数。
 - **AOT 模式**：`main.tsx` 不会执行。适配器扫描 MicroTS 输出中的 `device_<field>_mut()` 访问器，
   生成写入每个已声明字段、执行每条事件绑定（`increment`、`add`、`set`、`push`）的 Rust 代码。
+  只有应用设置了 `model: "compiled"` 才会有这些访问器；没有设置的应用照样能构建，但它和板子之间
+  不会传递任何 bridge 数值、事件或请求。
 
 槽位数量、事件队列深度、文本 / 数组长度上限都是 `pocket_app` 的 Kconfig 选项
 （`CONFIG_POCKET_BRIDGE_*`）。
