@@ -1,0 +1,94 @@
+name: Release
+
+# Publishes @pocketjs/targets to npm when a push to main changes package.json
+# and its version is not on the registry yet. Re-running the workflow for a
+# version that is already published does nothing. npm authenticates through
+# Trusted Publishing (OIDC) configured for this repository and this workflow
+# file; no npm token is stored in the repository. npm attaches provenance.
+on:
+  push:
+    branches: [main]
+    paths: ["package.json"]
+  workflow_dispatch:
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
+      dist-tag: ${{ steps.version.outputs.dist-tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Compare package.json with the registry
+        id: version
+        run: |
+          name=$(bun -e 'console.log((await Bun.file("package.json").json()).name)')
+          version=$(bun -e 'console.log((await Bun.file("package.json").json()).version)')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "$name@$version is already on npm; nothing to publish."
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "$name@$version will be published."
+          fi
+          case "$version" in
+            *-*) echo "dist-tag=next" >> "$GITHUB_OUTPUT"; echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
+            *)   echo "dist-tag=latest" >> "$GITHUB_OUTPUT"; echo "prerelease=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+  publish:
+    needs: version
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # GitHub Release and its tag
+      id-token: write # npm Trusted Publishing
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Clone and install PocketJS
+        run: |
+          git clone --depth 1 https://github.com/pocket-nexus/pocketjs.git /tmp/pocketjs
+          (cd /tmp/pocketjs && bun install --frozen-lockfile)
+      - name: Link @pocketjs/framework and type definitions
+        run: |
+          mkdir -p node_modules/@pocketjs
+          ln -sfn /tmp/pocketjs node_modules/@pocketjs/framework
+          ln -sfn /tmp/pocketjs/node_modules/solid-js node_modules/solid-js
+          ln -sfn /tmp/pocketjs/node_modules/@types node_modules/@types
+          ln -sfn /tmp/pocketjs/node_modules/typescript node_modules/typescript
+      - run: bun test
+      - run: /tmp/pocketjs/node_modules/.bin/tsc --noEmit
+
+      # Trusted Publishing needs npm 11.5.1 or later.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Upgrade npm
+        run: npm install -g npm@latest
+
+      - name: Publish to npm
+        run: npm publish --tag "${{ needs.version.outputs.dist-tag }}"
+
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          flags=(--title "v$VERSION" --target "$GITHUB_SHA" --generate-notes)
+          if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); fi
+          gh release create "v$VERSION" "${flags[@]}"
