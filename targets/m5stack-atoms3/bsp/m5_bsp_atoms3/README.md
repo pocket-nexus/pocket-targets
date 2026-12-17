@@ -13,6 +13,15 @@ chip's package version from eFuse, as M5GFX's autodetect does: 0 (QFN56,
 board's pins and chips. PSRAM is the program's choice; the component does
 not use it.
 
+## In @pocketjs/targets
+
+| Role | Where |
+| --- | --- |
+| Native module | `m5stackAtomS3Bsp` from `@pocketjs/targets/m5stack-atoms3` |
+| Board target | `m5stackAtomS3` (AOT only): `../../host/main.c` drives the GC9107 through `pocket_display_esp_lcd` in two 16-row strips |
+| Peripheral module | `m5stackAtomS3Peripherals` (`../../modules/m5_atoms3_peripherals`): button click / hold as `POCKET_BTN_CIRCLE` / `POCKET_BTN_CROSS`, IMU, IR, I2C and Wi-Fi scans, Port A UART / PWM / ADC, USB Serial/JTAG on the device bridge |
+| Standalone use | Add this directory to `EXTRA_COMPONENT_DIRS` and `m5_bsp_atoms3` to `REQUIRES`; no other part of the package is needed |
+
 ## Board facts
 
 | Function | AtomS3 | AtomS3R |
@@ -50,15 +59,15 @@ can own it. The panel takes big-endian RGB565.
 
 ## Sources
 
-All files were ported to plain ESP-IDF C and reformatted with the
-repository clang-format. Copyright and SPDX lines name the origin.
+All files were ported to plain ESP-IDF C and reformatted with
+clang-format. Copyright and SPDX lines name the origin.
 
 | Source | Revision | Files | Used in |
 | --- | --- | --- | --- |
 | [m5stack/M5GFX](https://github.com/m5stack/M5GFX) | tag 0.2.19, `53a7184601f3667b030ba141c58b87ce2acfaa2a` | `src/M5GFX.cpp` (board_M5AtomS3 and board_M5AtomS3R autodetect: package version, pins, SPI3, 40 MHz, offsets, `_read_panel_id`, `_set_pwm_backlight`, `Light_M5StackAtomS3R`), `src/lgfx/v1/panel/Panel_GC9A01.hpp` (`Panel_GC9107` init list, `Panel_GC9xxx` MADCTL table), `src/lgfx/v1/panel/Panel_LCD.cpp` (COLMOD/MADCTL/INVOFF after init), `src/lgfx/v1/platforms/esp32/Light_PWM.cpp` (duty formula) | `src/panel_gc9107.c`, `src/display.c`, `src/board.c`, `include/m5_atoms3/board.h` |
 | [m5stack/M5Unified](https://github.com/m5stack/M5Unified) | tag 0.3.0, `96576a14247ddc935149145aa6b51943464120f1` | `src/utility/Button_Class.hpp`, `src/utility/Button_Class.inl`, `src/utility/imu/MPU6886_Class.inl`, `src/M5Unified.inl` (GPIO41 button, internal/external I2C pins of both boards), `src/utility/IMU_Class.inl` (AtomS3R axis order) | `src/button.c`, `src/imu_mpu6886.c`, `src/imu.c` |
 | [m5stack/uiflow-micropython](https://github.com/m5stack/uiflow-micropython) | `a61a29409f09f1f4bebae05e15c4bd6dcc4956b6` | `m5stack/libs/hardware/ir.py` (IR TX pin per board: AtomS3 4, AtomS3R 47) | `include/m5_atoms3/board.h`, `src/ir_nec.c` |
-| This repository | | `platforms/esp-idf/m5_bsp_sticks3/src/bmi270.{c,h}`, `bmi270_config.c` (from Bosch BMI270 SensorAPI v2.113.0 and lbuque/BMI270_BMM150_Sensor 0.1.2; see that component's README), copied with the symbol prefix changed to `m5_atoms3_bmi270_` | `src/bmi270.c`, `src/bmi270.h`, `src/bmi270_config.c` |
+| This repository | | `targets/m5stack-sticks3/bsp/m5_bsp_sticks3/src/bmi270.{c,h}`, `bmi270_config.c` (from Bosch BMI270 SensorAPI v2.113.0 and lbuque/BMI270_BMM150_Sensor 0.1.2; see [that component's README](../../../m5stack-sticks3/bsp/m5_bsp_sticks3/README.md)), copied with the symbol prefix changed to `m5_atoms3_bmi270_` | `src/bmi270.c`, `src/bmi270.h`, `src/bmi270_config.c` |
 | [m5stack/M5AtomS3-UserDemo](https://github.com/m5stack/M5AtomS3-UserDemo) | `8eaf37b3ccf9a8d7c4bf4c2dea0e7925ede6328d` | `lib/infrared_tools/src/ir_builder_rmt_nec.c`, `lib/infrared_tools/include/ir_timings.h` (Espressif, Apache-2.0), `src/main.cpp` (`ir_tx_init`, `ir_tx_send`, Port A functions) | `src/ir_nec.c`, `src/port_a.c` |
 | ESP-IDF | v6.1-dev-8142-g188e3e55bb2 | `components/esp_lcd/src/esp_lcd_panel_st7789.c` (esp_lcd panel structure, Apache-2.0) | `src/panel_gc9107.c` |
 

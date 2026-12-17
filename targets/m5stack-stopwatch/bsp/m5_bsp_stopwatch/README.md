@@ -11,6 +11,15 @@ API is `include/m5_stopwatch/bsp.h`. The component has no PocketJS dependency.
   `espressif/esp_codec_dev` 1.6.2.
 - Compiled with `-Wall -Wextra -Werror`.
 
+## In @pocketjs/targets
+
+| Role | Where |
+| --- | --- |
+| Native module | `m5stackStopwatchBsp` from `@pocketjs/targets/m5stack-stopwatch` |
+| Host module | `m5stackStopwatchHost` (`../../host/m5_target_stopwatch`): keeps the board handles for peripheral modules (`m5_target/stopwatch.h`) |
+| Board target | `m5stackStopwatch` (JS default, AOT): `../../host/main.c` drives the CO5300 through `pocket_display_esp_lcd` with two full-frame PSRAM buffers and paces frames on the TE edge (`m5_stopwatch_display_wait_refresh`) |
+| Standalone use | Add this directory to `EXTRA_COMPONENT_DIRS` and `m5_bsp_stopwatch` to `REQUIRES`; the registry dependencies in `idf_component.yml` are fetched by the IDF component manager |
+
 ## Files
 
 | File | Content |

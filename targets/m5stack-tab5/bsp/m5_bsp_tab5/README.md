@@ -7,6 +7,16 @@ dependency: it powers the board up and returns ESP-IDF handles
 and small driver APIs. The public header is `include/m5/tab5.h`; every public
 symbol starts with `m5_tab5_`. Target: `esp32p4`, ESP-IDF `>=6.0,<6.3`.
 
+## In @pocketjs/targets
+
+| Role | Where |
+| --- | --- |
+| Native module | `m5stackTab5Bsp` from `@pocketjs/targets/m5stack-tab5` |
+| Host module | `m5stackTab5Host` (`../../host/m5_target_tab5`): keeps the display and touch handles for peripheral modules (`m5_target/tab5.h`) |
+| Board target | `m5stackTab5` (JS default, AOT): `../../host/main.c` enables charging, presents the 720×1280 portrait panel as a 1280×720 landscape picture through `pocket_display_esp_dpi` with one PSRAM frame buffer and two PPA lanes; the app sees 640×360 logical pixels at density 2 |
+| Peripheral module | `m5stackTab5Peripherals` (`../../modules/m5_tab5_peripherals`): power monitor, switches, RTC, IMU, CPU temperature, detect inputs, SD listing, RS485 and I2C scan on the device bridge |
+| Standalone use | Add this directory to `EXTRA_COMPONENT_DIRS` and `m5_bsp_tab5` to `REQUIRES`; the registry dependencies in `idf_component.yml` are fetched by the IDF component manager |
+
 ## Source
 
 Repository `https://github.com/m5stack/M5Tab5-UserDemo`, commit
@@ -29,7 +39,7 @@ Repository `https://github.com/m5stack/M5Tab5-UserDemo`, commit
 | `src/interfaces.c` | `getCpuTemp`, `i2cScan`, `initPortAI2c` in `main/hal/hal_esp32.cpp`, `bsp_ext_i2c_init` in `m5stack_tab5.c`, `main/hal/components/hal_rs485.cpp` | MIT |
 
 The files keep their copyright and `SPDX-License-Identifier` lines and are
-reformatted with the repository's clang-format. C++ sources were ported to C;
+reformatted with clang-format. C++ sources were ported to C;
 the LVGL, esp_lvgl_port, USB host and SPIFFS parts of the factory BSP are not
 taken. Chip drivers that the factory takes from the ESP component registry are
 declared in `idf_component.yml`: `esp_lcd_ili9881c` 1.1.0,
@@ -92,8 +102,8 @@ default initialization table of `esp_lcd_st7121.c`.
 | 0x44 | P6 | USB-C VBUS detect | input, interrupt enabled |
 | 0x44 | P7 | charge enable IP2326 (`M5_TAB5_SWITCH_CHARGE`) | low (off) |
 
-The factory HAL turns charging on after this sequence; `programs/tab5` does
-the same.
+The factory HAL turns charging on after this sequence; the Tab5 target's
+`host/main.c` does the same (quick charge, 50 ms, charge enable).
 
 ## Conventions kept from the factory
 

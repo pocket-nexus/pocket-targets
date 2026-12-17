@@ -1,0 +1,277 @@
+# AGENTS.md
+
+Instructions for coding agents that **use** `@pocketjs/targets` in an
+application or firmware repository, or **change** this repository. Human
+contributors follow the same rules; [README.md](./README.md) is the overview.
+
+## What this repository is
+
+`@pocketjs/targets` turns a PocketJS application into firmware for a specific
+board. It ships board support packages (BSPs), the ESP-IDF app host
+(`m5_pocket_app`, JS or AOT mode), optional peripheral modules, and SDK
+adapters that stage a native project, run `idf.py` / `scons` and flash with
+`esptool` / `sftool`. Each board export is a PocketJS host target
+(`kind: "pocket-host-target/1"`) with a `build` recipe, so the `pocket` CLI
+builds it like a built-in host.
+
+It is a Bun + TypeScript package with no build step: `package.json` exports
+`.ts` files directly. `@pocketjs/framework` (>= 0.17) is an optional peer
+dependency.
+
+## Supported boards
+
+| Import | Export | Host ID | Chip | Modes (default first) | Optional modules |
+| --- | --- | --- | --- | --- | --- |
+| `@pocketjs/targets/m5stack-tab5` | `m5stackTab5` | `m5stack-tab5` | ESP32-P4 | js, aot | `m5stackTab5Peripherals` |
+| `@pocketjs/targets/m5stack-corep4x` | `m5stackCoreP4X` | `m5stack-corep4x` | ESP32-P4 | js, aot | — |
+| `@pocketjs/targets/m5stack-stopwatch` | `m5stackStopwatch` | `m5stack-stopwatch` | ESP32-S3 | js, aot | — |
+| `@pocketjs/targets/m5stack-sticks3` | `m5stackStickS3` | **`m5-sticks3`** | ESP32-S3 | js, aot | `m5stackStickS3Peripherals` |
+| `@pocketjs/targets/m5stack-atoms3` | `m5stackAtomS3` | `m5stack-atoms3` | ESP32-S3 | aot only | `m5stackAtomS3Peripherals` |
+| `@pocketjs/targets/sifli-sf32lb57-mosaicox` | `sifliSf32lb57MosaicoX` | `sifli-sf32lb57-mosaicox` | SF32LB57 | js only (no `mode` option) | — |
+
+The StickS3 host ID is `m5-sticks3`, not `m5stack-sticks3`; use it for
+`--target` and `pocket-targets-sync --target`. Viewports and capabilities are
+in each `targets/<board>/pocket.host.json`.
+
+## Using @pocketjs/targets in another project
+
+### Minimal setup
+
+```ts
+// pocket.host.config.ts
+import { defineHostConfig } from "@pocketjs/framework/host-config";
+import { m5stackTab5 } from "@pocketjs/targets/m5stack-tab5";
+
+export default defineHostConfig({
+  host: m5stackTab5, // or m5stackTab5.compose({ mode: "aot", modules: [...] })
+  app: {
+    id: "com.example.app",
+    title: "App",
+    version: "0.1.0",
+    entry: "main.tsx",
+    output: "app",
+    framework: "solid",
+    viewport: { fixed: { logical: [640, 360], presentation: "native" } }, // match pocket.host.json
+    features: ["input.touch", "text.glyphs.baked"],                    // subset of host capabilities
+    tickHz: 60,                                                         // one of the host cadences
+  },
+});
+```
+
+```sh
+pocket check                                   # schema, host contract and TypeScript validation
+pocket build                                   # firmware -> dist/runtime/<output>.bin
+pocket build --deploy -- --port <serial-dev>   # build and flash
+pocket build --deploy -- --dry-run             # print the flash command without hardware
+```
+
+- **Match the app to the host contract.** `viewport.fixed.logical` is the
+  host's `display.logicalViewports` entry, `features` are drawn from its
+  `capabilities`, `tickHz` is one of its `cadences`. `pocket check` reports
+  mismatches without building.
+- **AOT apps** set `aot: true` in `app`, and the target is composed with
+  `mode: "aot"`. An AOT app that reads device-bridge fields also sets
+  `model: "compiled"`, so its `.ts` model compiles to the `AppModel` whose
+  `device_<field>_mut()` accessors the generated host writes. AtomS3 is
+  AOT-only; `compose({ mode: "js" })` throws on it.
+- **Flash arguments go after `--`.** ESP-IDF accepts `--port/-p`, `--baud/-b`,
+  `--merged`, `--esptool`, `--dry-run`; SiFli accepts `--port/-p` (required),
+  `--baud/-b`, `--with-bootloader`, `--sftool`, `--dry-run`. Any other
+  argument is an error. `--merged` writes the whole image at `0x0` and erases
+  NVS; do not add it unless the user asks for a full erase-and-write.
+- **Do not edit staged output** (`dist/runtime/idf-project/`,
+  `aot-workspace/`, `sifli-project/`, `autolink/`). Every build regenerates it.
+  Change the config, the module definition or this package instead.
+
+### Adding native code to an app
+
+Declare a module with `defineNativeModule` from `@pocketjs/targets/core` and
+pass it to `compose({ modules })`.
+
+- `id` matches `/^[a-z0-9][a-z0-9_-]*$/` and is unique; the same `id` with
+  another `root` throws `conflicting native module id`.
+- `root: import.meta.dir`; relative paths in the spec resolve against it.
+- `depends` lists the board module whose headers you include:
+  `m5stackTab5Host` (`m5_target/tab5.h`), `m5stackStopwatchHost`,
+  `m5stackCoreP4XHost`, or a `…Bsp` module.
+- Hook values are C function names (valid C identifiers). Signatures:
+
+  | Hook | Signature |
+  | --- | --- |
+  | `init` | `void fn(void)` |
+  | `onAppStart` | `void fn(m5_pocket_app *app)` |
+  | `onGuestReady` (JS mode) | `void fn(void *context, struct JSContext *js_ctx)` |
+  | `beforeFrame` | `void fn(void *context)` |
+  | `beforePresent` (JS mode) | `int32_t fn(void *context, pocket_runtime *runtime)`, non-zero skips present |
+  | `afterFrame` | `void fn(void *context, int32_t status)` |
+  | `onRequest` | `void fn(void *context, const m5_pocket_request *request)` |
+  | `buttons` | `uint32_t fn(void *context)` returning `POCKET_BTN_*` bits |
+
+- Native code publishes data with `m5_pocket_bridge_set_number/bool/text/array`
+  and `m5_pocket_bridge_post_event` (`m5_pocket/bridge.h`). Declare the names
+  in `bridge.fields` and `bridge.events` so AOT code generation binds them.
+- **JS mode** delivers bridge data only when `main.tsx` calls
+  `connectDevice(host)` from `@pocketjs/targets/bridge` inside `mount()`.
+- **AOT mode** binds a field only when the MicroTS output has a matching
+  `device_<field>_mut()` accessor; fields the app's `device.ts` does not
+  declare are skipped.
+
+### Keeping an existing native project (bare mode)
+
+```sh
+bunx pocket-targets-sync --config pocket.host.config.ts --out .pocket-build/autolink [--target <host-id>]
+```
+
+It writes the autolink files for the target's platform (`autolink.cmake`,
+`sdkconfig.defaults`, `idf_component.yml` for ESP-IDF; `autolink_scons.py`,
+`proj.conf` for SiFli; `pocket_modules_gen.{h,c}` for both). The README section
+"Keeping your own native project" lists the include lines. The project
+`pocket build` stages under `dist/runtime/idf-project/` is the reference for a
+working ESP-IDF layout.
+
+### Errors and their causes
+
+| Message | Cause and fix |
+| --- | --- |
+| `unable to locate PocketJS (platforms/esp-idf/pocket_runtime)` | `@pocketjs/framework` is not installed where the build runs. Install it, or set `POCKETJS_ROOT` to a PocketJS checkout. |
+| `ESP-IDF not found; set IDF_PATH …` | No `idf.py` on `PATH` and no `export.sh` at `$IDF_PATH` or `~/esp/esp-idf`. |
+| `SiFli SDK not found; set SIFLI_SDK …` | Set `SIFLI_SDK` or source the SDK's `export.sh`. |
+| `target "…" does not support "js" mode` | The board lists other modes (AtomS3 is AOT-only). |
+| `native module dependency cycle: a -> b -> a` | Two modules list each other in `depends`. |
+| `conflicting bridge field type for "x"` | Two modules declare field `x` with different types. |
+| `unknown esp-idf deploy option` / `unknown sifli deploy option` | An argument after `--` that the flasher helper does not accept. |
+| `SiFli deploy requires --port` | SiFli has no port auto-detection; pass `--port` or set `SIFLI_PORT`. |
+| `m5_pocket_app: AOT mode supports esp32s3 and esp32p4` | AOT builds only on those chips. |
+
+A changed `sdkconfig.defaults` (mode switch, new module, new `sdkconfig`
+line) deletes `sdkconfig` and `idf-build/` and reconfigures; the slower next
+build is expected.
+
+## Changing this repository
+
+### Layout: where a change belongs
+
+| Change | Location |
+| --- | --- |
+| Module schema, DAG resolution, C dispatcher, autolink formats | `core/module.ts`, `core/codegen.ts`, `core/target.ts` |
+| ESP-IDF staging, `idf.py` invocation, AOT workspace, esptool | `kits/esp-idf/adapter.ts`, `aot-gen.ts`, `flash.ts` |
+| ESP-IDF app host C code, Kconfig, `m5_pocket_app()` CMake | `kits/esp-idf/components/m5_pocket_app/` |
+| AOT host crate (Rust) | `kits/esp-idf/rust/m5_pocket_aot*/` |
+| SiFli staging, SCons, sftool | `kits/sifli/adapter.ts`, `flash.ts` |
+| One board's drivers, pins, bring-up | `targets/<board>/bsp/`, `targets/<board>/host/` |
+| One board's peripheral bridge | `targets/<board>/modules/` and its declaration in `targets/<board>/index.ts` |
+| Public exports | `package.json` `exports` and root `index.ts` |
+| Bare-mode CLI | `tools/sync.ts` |
+
+### Invariants
+
+1. **BSPs do not depend on PocketJS.** Nothing under `targets/*/bsp/`
+   includes `pocket_*`, `m5_pocket/*` or generated headers. PocketJS glue
+   lives in `host/` and `modules/`.
+2. **No runtime import of `@pocketjs/framework` in `core/`, the kit adapters
+   or `targets/*/index.ts`.** Use `import type`. Board `index.ts` files import
+   `createEspIdfBoardTarget` from `kits/esp-idf/adapter.ts`, never from
+   `kits/esp-idf/index.ts`, which re-exports the JS-mode bridge
+   (`bridge.ts`) and imports the framework at runtime.
+   `targets/sifli-sf32lb57-mosaicox/board.ts` imports nothing beyond
+   `node:path`.
+3. **A target's enumerable keys are exactly the `PocketHostTarget` keys**
+   (`build`, `host`, `kind`, `root`, `title`, plus `assets` when a module
+   contributes bakers). `id`, `platform`, `modules`, `compose`, `extend` and
+   `syncAutolink` are non-enumerable, because `defineHostConfig()` rejects
+   unknown keys. The SiFli test asserts this.
+4. **Generated output is deterministic and written with `writeFileIfChanged`**,
+   so unchanged files keep their timestamps and Ninja / SCons / Cargo do not
+   rebuild. Order follows the resolved DAG; lists are de-duplicated.
+5. **Kconfig precedence, lowest to highest:** board `sdkconfig.defaults`;
+   each module in dependency order (its `sdkconfigDefaults` files, then its
+   `sdkconfig` lines); `compose({ sdkconfig })`; the mode line
+   (`CONFIG_M5_POCKET_APP_MODE_*`). The last definition of a symbol wins.
+   SiFli `proj.conf` follows the same rule: board `projConf`, module
+   `projConf` in dependency order, `compose({ projConf })`.
+6. **`host/main.c` calls every dispatcher entry point**:
+   `pocket_modules_init()` before `m5_pocket_app_start`,
+   `before_frame` / `after_frame` / `on_request` in the app config,
+   `buttons`, `on_guest_ready` and `before_present` when the matching
+   `pocket_modules_has_*()` returns true, and
+   `pocket_modules_on_app_start(app)` after start. Copy this block from an
+   existing board.
+7. **Host IDs are public API.** The `id` in `pocket.host.json` and the target
+   spec are used in `--target`. Do not rename them.
+8. **ESP-IDF range `>=6.0,<6.3`** appears in every `idf_component.yml` and as
+   the autolink default; change all of them together.
+9. **Third-party code keeps its origin.** Keep upstream copyright and
+   `SPDX-License-Identifier` lines. Record the repository, tag or commit, and
+   files in the BSP `README.md`; put licence texts in `licenses/`; add the
+   source to `THIRD_PARTY_NOTICES.txt`.
+10. **Warning rule: C code compiles warning-free under `-Wall -Wextra -Werror`.**
+    Every ESP-IDF component's `CMakeLists.txt` calls
+    `m5_strict_warnings(${COMPONENT_LIB})` (from `m5_pocket_app`'s
+    `project_include.cmake`) and falls back to
+    `-Wall -Wextra -Werror` when the command is absent, so a BSP builds in a
+    project without PocketJS. New components follow the same pattern.
+11. **Build outputs stay out of Git**: `.pocket-build/`, `dist/`, `build/`,
+    `target/`, `managed_components/`, `sdkconfig`, `*.bin`, `*.pkb` (see
+    `.gitignore`). Validation logs, screenshots and receipts do not get
+    committed either; put commands and results in the pull request.
+
+### Adding a board
+
+1. Copy the closest existing board of the same chip to
+   `targets/<vendor>-<board>/` and replace the BSP, `host/main.c`,
+   `pocket.host.json` (`format: "pocket-host/2"`), `partitions.csv` and
+   `sdkconfig.defaults` (or, for SiFli, `boards/<board>/`,
+   `peripherals/SConscript` and `proj.conf`).
+2. In `index.ts`: `defineNativeModule` for the BSP (and a host module if
+   peripheral modules need handles), then `createEspIdfBoardTarget` /
+   `createSifliBoardTarget`. Set `supportedModes`, `defaultMode`,
+   `defaultAotImages` and `defaultAotTextureBudget` from the board's memory.
+3. Add `./<board>` to `package.json` `exports`, re-export from root
+   `index.ts`, and add the target to `allTargets` in
+   `tests/esp-idf-adapter.test.ts` (or a SiFli test).
+4. Write `bsp/<component>/README.md` in the format of the existing BSPs:
+   overview, API table, board facts, sources with revisions, licences.
+5. Add a row to the board tables in **both** `README.md` and
+   `README.zh-CN.md`, and to the table in this file.
+
+### Checks
+
+Set up `node_modules` as in README → Development, then:
+
+```sh
+bun test
+../pocketjs/node_modules/.bin/tsc --noEmit
+```
+
+- Both must pass before you report a change as done. The dispatcher compile
+  test needs a host C compiler and is skipped without one; say so if it was
+  skipped.
+- `bun test` does not compile BSP or host C code. When ESP-IDF or the SiFli
+  SDK is installed, build an app for the affected board (`pocket build` in
+  `examples/tab5-hello` for Tab5, or a config for the board). When it is not,
+  state that the C change was not compiled.
+- **Do not claim hardware validation you did not perform.** Flashing needs the
+  board on a serial port; report the port, mode and observed behaviour, or
+  state that the change is untested on hardware.
+
+### Documentation
+
+- `README.md` and `README.zh-CN.md` carry the same content; change both in
+  the same commit.
+- Prose states the mechanism and concrete facts (pins, sizes, timings,
+  commands). No slogans, no filler adverbs ("simply", "just", "seamlessly").
+- BSP READMEs are hardware references: every pin, address and timing they
+  state comes from the source code or the cited upstream revision.
+
+### Commits and pull requests
+
+- Conventional Commits with a scope: `feat(sticks3): …`, `fix(esp-idf): …`,
+  `feat(core): …`, `fix(targets): …`, `docs: …`, `ci: …`.
+- One board or one kit per pull request where possible. Put reproducible
+  commands, the board, the mode and the results in the description.
+- **A version change publishes.** When a push to `main` raises `version` in
+  `package.json`, `.github/workflows/release.yml` tests, publishes
+  `@pocketjs/targets` to npm and creates the `v<version>` GitHub Release. Do
+  not change `version` unless the user asks for a release. Files outside the
+  `files` list in `package.json` are not in the npm package; a new top-level
+  directory that consumers need goes into that list.

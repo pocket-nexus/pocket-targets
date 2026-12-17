@@ -7,9 +7,42 @@
     "type": "git",
     "url": "git+https://github.com/pocket-nexus/pocket-targets.git"
   },
-  "description": "Composable hardware targets, board BSPs, dual-mode (JS/AOT) host kits, and cross-build-system autolink adapters for PocketJS.",
+  "homepage": "https://github.com/pocket-nexus/pocket-targets#readme",
+  "bugs": {
+    "url": "https://github.com/pocket-nexus/pocket-targets/issues"
+  },
+  "description": "Board targets for PocketJS: BSPs, a JS/AOT firmware host, composable native modules, and ESP-IDF / SiFli build and flash adapters.",
+  "keywords": [
+    "pocketjs",
+    "embedded-ui",
+    "esp-idf",
+    "esp32",
+    "esp32-p4",
+    "esp32-s3",
+    "sifli",
+    "m5stack",
+    "bsp",
+    "firmware"
+  ],
+  "files": [
+    "index.ts",
+    "core",
+    "kits",
+    "targets",
+    "tools",
+    "LICENSES",
+    "THIRD_PARTY_NOTICES.txt",
+    "README.zh-CN.md",
+    "AGENTS.md"
+  ],
+  "engines": {
+    "bun": ">=1.2"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "bin": {
-    "pocket-targets-sync": "./tools/sync.ts"
+    "pocket-targets-sync": "tools/sync.ts"
   },
   "exports": {
     ".": "./index.ts",
@@ -24,7 +57,8 @@
     "./m5stack-atoms3": "./targets/m5stack-atoms3/index.ts",
     "./sifli-sf32lb57-mosaicox": "./targets/sifli-sf32lb57-mosaicox/index.ts",
     "./sifli-sf32lb57-mosaicox/board": "./targets/sifli-sf32lb57-mosaicox/board.ts",
-    "./sync": "./tools/sync.ts"
+    "./sync": "./tools/sync.ts",
+    "./package.json": "./package.json"
   },
   "scripts": {
     "test": "bun test",

@@ -6,7 +6,7 @@
 //! The generated `include.rs` brings its own loaders: `load_fonts` and
 //! `load_images` copy every atlas and picture into the heap at mount,
 //! `load_fonts_in_place` and `load_images_in_place` read them from the
-//! `include_bytes!` data in flash (docs/APP-HOST.md, "Images").
+//! `include_bytes!` data in flash.
 use std::env;
 
 pub fn emit() {

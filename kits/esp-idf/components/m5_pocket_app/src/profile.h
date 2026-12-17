@@ -5,7 +5,7 @@
 /* Frame profiler (CONFIG_M5_POCKET_APP_PROFILE). One tick is cut into the
  * stages below; the time between two marks belongs to the stage entered at
  * the first one. Stages 2 to 8 are entered from the AOT library
- * (platforms/rust/m5_pocket_aot/src/sys.rs); the others from the host. In
+ * (kits/esp-idf/rust/m5_pocket_aot/src/sys.rs); the others from the host. In
  * JS mode the guest turn, the core ticks and the draw list are all PRE. */
 enum {
   M5_POCKET_STAGE_PRE = 0,       /* runtime entry, input encoding */

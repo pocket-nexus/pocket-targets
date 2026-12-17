@@ -1,4 +1,4 @@
-//! AOT host of `m5_pocket_app` (platforms/esp-idf/m5_pocket_app).
+//! AOT host of `m5_pocket_app` (kits/esp-idf/components/m5_pocket_app).
 //!
 //! A board's per-app crate compiles the MicroTS output of its application,
 //! implements [`DeviceApp`] for the generated `AppApp` and calls
