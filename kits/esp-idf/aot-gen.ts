@@ -224,6 +224,14 @@ fn main() {
   const discovered = discoverAotModel(options.aotDir);
   const presentSet = new Set(discovered.deviceFields);
   const assignableSet = new Set(discovered.assignableFields);
+  // Before MicroTS has written `aotDir` the generator cannot see the model and
+  // assumes a compiled `AppModel` that declares every bridge field.
+  const aotOutputExists = existsSync(options.aotDir);
+  // MicroTS writes `AppModel` only for `app.model: "compiled"`. An app without
+  // it still needs a model type implementing the generated `AppViewModel`
+  // trait, whose methods all have defaults; the crate defines `NoModel` for
+  // that. Such an app has no `device_*_mut` accessors, so nothing is bound.
+  const hasModel = discovered.hasModel || !aotOutputExists;
 
   // If `aotDir` contains generated sources, bind only `Field`-compatible fields
   // actually present on `AppModel`. When composed modules declare explicit
@@ -246,13 +254,15 @@ fn main() {
         addField(f);
       }
     }
-  } else {
+  } else if (!aotOutputExists) {
     for (const f of options.bridge.fields) addField(f);
   }
 
   const activeEvents = discovered.hasModel
     ? options.bridge.events.filter((ev) => presentSet.has(ev.field))
-    : options.bridge.events;
+    : aotOutputExists
+      ? []
+      : options.bridge.events;
 
   const imagesMode = options.images ?? "preload";
   const imageLines: string[] = [];
@@ -265,11 +275,18 @@ fn main() {
     }
   }
 
-  const hasModel = discovered.hasModel || !existsSync(options.aotDir);
   const appType = hasModel
     ? "generated::AppApp<generated::AppModel, AotHost>"
-    : "generated::AppApp<(), AotHost>";
-  const modelInit = hasModel ? "generated::AppModel::default()" : "()";
+    : "generated::AppApp<NoModel, AotHost>";
+  const modelInit = hasModel ? "generated::AppModel::default()" : "NoModel";
+  const noModelItem = hasModel
+    ? ""
+    : `
+/// The app has no compiled model (\`app.model\` is not "compiled").
+pub struct NoModel;
+
+impl generated::AppViewModel for NoModel {}
+`;
 
   const valueBody =
     activeFields.length > 0 || options.customValueRust
@@ -324,7 +341,7 @@ mod profile {
     include!(concat!(env!("OUT_DIR"), "/pocket_profile.rs"));
 }
 include!(concat!(env!("POCKETJS_AOT_DIR"), "/include.rs"));
-
+${noModelItem}
 type App = ${appType};
 
 pub struct ComposedApp(Box<App>);

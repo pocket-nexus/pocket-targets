@@ -341,7 +341,9 @@ pocket_bridge_post_event("powerKey", 1);   // queued, delivered once
 - **AOT mode**: `main.tsx` does not run. The adapter scans the MicroTS output
   for `device_<field>_mut()` accessors and generates the Rust code that writes
   each declared field and applies each event binding (`increment`, `add`,
-  `set`, `push`).
+  `set`, `push`). The accessors exist only when the app sets
+  `model: "compiled"`; an app without it builds, and no bridge values,
+  events or requests pass between it and the board.
 
 Slot count, event FIFO depth and text / array limits are Kconfig options of
 `pocket_app` (`CONFIG_POCKET_BRIDGE_*`).

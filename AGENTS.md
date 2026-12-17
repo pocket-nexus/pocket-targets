@@ -72,7 +72,9 @@ pocket build --deploy -- --dry-run             # print the flash command without
 - **AOT apps** set `aot: true` in `app`, and the target is composed with
   `mode: "aot"`. An AOT app that reads device-bridge fields also sets
   `model: "compiled"`, so its `.ts` model compiles to the `AppModel` whose
-  `device_<field>_mut()` accessors the generated host writes. AtomS3 is
+  `device_<field>_mut()` accessors the generated host writes. Without it the
+  app builds, and no bridge values, events or requests pass between it and
+  the board. AtomS3 is
   AOT-only; `compose({ mode: "js" })` throws on it.
 - **Flash arguments go after `--`.** ESP-IDF accepts `--port/-p`, `--baud/-b`,
   `--merged`, `--esptool`, `--dry-run`; SiFli accepts `--port/-p` (required),
@@ -119,7 +121,8 @@ pass it to `compose({ modules })`.
   `connectDevice(host)` from `@pocketjs/targets/bridge` inside `mount()`.
 - **AOT mode** binds a field only when the MicroTS output has a matching
   `device_<field>_mut()` accessor; fields the app's `device.ts` does not
-  declare are skipped.
+  declare are skipped. An app without `model: "compiled"` has no accessors,
+  and the generated crate gives it an empty `NoModel` instead.
 
 ### Keeping an existing native project (bare mode)
 
