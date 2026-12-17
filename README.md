@@ -81,7 +81,7 @@ Adding a board is a directory under `targets/` plus its exports in
   the device-bridge fields it writes; `compose({ modules })` wires all of it
   into the firmware.
 - **Pass hardware data to the app as typed fields.** C code calls
-  `m5_pocket_bridge_set_number("batteryLevel", 87)`; the app reads
+  `pocket_bridge_set_number("batteryLevel", 87)`; the app reads
   `device.batteryLevel`. In JS mode `connectDevice()` delivers the values each
   frame; in AOT mode the generated Rust host writes the same fields.
 - **Keep an existing native project.** `pocket-targets-sync` writes autolink
@@ -117,7 +117,7 @@ flowchart TB
 | --- | --- | --- |
 | Module model | [`core/`](./core/) | `defineNativeModule()`, topological resolution of `depends`, generation of `pocket_modules_gen.{h,c}` (the C hook dispatcher) and of autolink files for `esp-idf`, `sifli`, `cmake`, `zephyr` and `cargo` |
 | SDK kits | [`kits/esp-idf/`](./kits/esp-idf/), [`kits/sifli/`](./kits/sifli/) | Turn a board spec into a `defineHostTarget()`-compatible object with `.compose()` and `.syncAutolink()`; stage the native project, generate the AOT Cargo workspace, run the SDK build, merge and flash binaries |
-| ESP-IDF app host | [`kits/esp-idf/components/m5_pocket_app`](./kits/esp-idf/components/m5_pocket_app/) | ESP-IDF component that runs the app in JS or AOT mode on the board's display and inputs, plus the device bridge |
+| ESP-IDF app host | [`kits/esp-idf/components/pocket_app`](./kits/esp-idf/components/pocket_app/) | ESP-IDF component that runs the app in JS or AOT mode on the board's display and inputs, plus the device bridge |
 | Boards | [`targets/`](./targets/) | One directory per board: BSP, host `main.c`, host contract, defaults, optional peripheral modules, `index.ts` |
 
 A board target is a PocketJS host target (`kind: "pocket-host-target/1"`) with
@@ -301,13 +301,19 @@ lifecycle:
 | Hook | C signature | Called |
 | --- | --- | --- |
 | `init` | `void fn(void)` | Once, after display and input bring-up, before the app starts |
-| `onAppStart` | `void fn(m5_pocket_app *app)` | Once, after `m5_pocket_app_start` succeeds |
+| `onAppStart` | `void fn(pocket_app *app)` | Once, after `pocket_app_start` succeeds |
 | `onGuestReady` | `void fn(void *context, struct JSContext *js_ctx)` | JS mode: after the QuickJS context exists, before the bundle runs |
 | `beforeFrame` | `void fn(void *context)` | Every frame, before the app ticks |
 | `beforePresent` | `int32_t fn(void *context, pocket_runtime *runtime)` | JS mode: every frame, after the runtime advances and before present; a non-zero status skips present and becomes the frame status |
 | `afterFrame` | `void fn(void *context, int32_t status)` | Every frame, after present |
-| `onRequest` | `void fn(void *context, const m5_pocket_request *request)` | For each request string the app queued |
+| `onRequest` | `void fn(void *context, const pocket_app_request *request)` | For each request string the app queued |
 | `buttons` | `uint32_t fn(void *context)` | Every frame; the `POCKET_BTN_*` masks of all modules are OR-ed |
+
+The headers in `hooks.headers` declare these functions and include what they
+use (`pocket_app/app.h`, `pocket_app/bridge.h`, `pocket_runtime.h`). The
+generated `pocket_modules_gen.h` is the same on every platform and only
+forward-declares `struct pocket_app`, `struct pocket_app_request` and
+`struct pocket_runtime`.
 
 A module can also contribute host capabilities (`capabilities`), build-time
 `.pak` asset bakers (`assets`) and mount points for other build systems
@@ -320,12 +326,12 @@ The bridge carries values from native code to the app and request strings from
 the app to native code.
 
 ```c
-#include "m5_pocket/bridge.h"
+#include "pocket_app/bridge.h"
 
-m5_pocket_bridge_set_number("batteryLevel", 87);
-m5_pocket_bridge_set_bool("charging", true);
-m5_pocket_bridge_set_text("rs485Text", "OK");
-m5_pocket_bridge_post_event("powerKey", 1);   // queued, delivered once
+pocket_bridge_set_number("batteryLevel", 87);
+pocket_bridge_set_bool("charging", true);
+pocket_bridge_set_text("rs485Text", "OK");
+pocket_bridge_post_event("powerKey", 1);   // queued, delivered once
 ```
 
 - **JS mode**: call `connectDevice(host)` from `@pocketjs/targets/bridge`
@@ -338,7 +344,7 @@ m5_pocket_bridge_post_event("powerKey", 1);   // queued, delivered once
   `set`, `push`).
 
 Slot count, event FIFO depth and text / array limits are Kconfig options of
-`m5_pocket_app` (`CONFIG_M5_POCKET_BRIDGE_*`).
+`pocket_app` (`CONFIG_POCKET_BRIDGE_*`).
 
 ## Keeping your own native project (bare mode)
 
@@ -359,9 +365,9 @@ bunx pocket-targets-sync --config pocket.host.config.ts --out .pocket-build/auto
 | `cargo` | `autolink_cargo.toml` | Merge `[dependencies]` and the `pocket-autolink` feature into the firmware crate |
 
 An ESP-IDF project in bare mode also includes
-`kits/esp-idf/components/m5_pocket_app/components.cmake` before `project()`,
+`kits/esp-idf/components/pocket_app/components.cmake` before `project()`,
 uses the board's `partitions.csv`, takes the board's `host/main.c` as its
-`main.c` template and calls `m5_pocket_app(TARGET … NAME … HOST_CONFIG …)`
+`main.c` template and calls `pocket_app(TARGET … NAME … HOST_CONFIG …)`
 from `main/CMakeLists.txt`. The project `pocket build` stages
 (`dist/runtime/idf-project/`) is a working reference for all of these lines.
 
@@ -392,15 +398,15 @@ from a standalone SCons build.
 core/                      module model, DAG resolution, C dispatcher and autolink generators
 kits/
   esp-idf/                 ESP-IDF adapter, AOT workspace generator, esptool helpers
-    components/m5_pocket_app/   JS/AOT app host component and device bridge
-    rust/                  m5_pocket_aot (AOT host crate) and m5_pocket_aot_build
+    components/pocket_app/ JS/AOT app host component and device bridge
+    rust/                  pocket_app_aot (AOT host crate) and pocket_app_aot_build
     bridge.ts              connectDevice() for JS mode
   sifli/                   SiFli SCons adapter and sftool helpers
 targets/<board>/
   index.ts                 native modules + board target (createEspIdfBoardTarget / createSifliBoardTarget)
   pocket.host.json         host contract: viewport, cadences, capabilities
   bsp/                     board support (plain ESP-IDF component, or SiFli board package)
-  host/main.c              firmware entry: bring-up, m5_pocket_app config, pocket_modules_* calls
+  host/main.c              firmware entry: bring-up, pocket_app config, pocket_modules_* calls
   modules/                 optional peripheral modules
   partitions.csv, sdkconfig.defaults / proj.conf
 tools/sync.ts              pocket-targets-sync CLI

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /* Composable M5Stack Tab5 host entry: brings up power, MIPI-DSI panel, touch,
- * dual-lane PPA presenter, and `m5_pocket_app` (JS or AOT), then dispatches
+ * dual-lane PPA presenter, and `pocket_app` (JS or AOT), then dispatches
  * lifecycle hooks to all composed `PocketNativeModule`s. */
 #include "esp_async_memcpy.h"
 #include "esp_cache.h"
@@ -10,8 +10,8 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "m5/tab5.h"
-#include "m5_pocket/app.h"
 #include "m5_target/tab5.h"
+#include "pocket_app/app.h"
 #include "pocket_modules_gen.h"
 #include <assert.h>
 #include <inttypes.h>
@@ -70,7 +70,7 @@ static bool read_touch(void *context, float *x, float *y) {
   return true;
 }
 
-static void display_config(m5_pocket_display_config *display, uint32_t width,
+static void display_config(pocket_app_display_config *display, uint32_t width,
                            uint32_t height) {
   async_memcpy_handle_t copy = NULL;
   async_memcpy_config_t copy_config = ASYNC_MEMCPY_DEFAULT_CONFIG();
@@ -87,7 +87,7 @@ static void display_config(m5_pocket_display_config *display, uint32_t width,
   const uint32_t strip_rows =
       TAB5_STRIP_BYTES / (width * 2U) / quantum * quantum;
   assert(strip_rows >= quantum);
-  display->kind = M5_POCKET_DISPLAY_ESP_DPI;
+  display->kind = POCKET_APP_DISPLAY_ESP_DPI;
   display->dpi = (pocket_display_esp_dpi_config){
       .framebuffer = board.framebuffer,
       .panel_width = M5_TAB5_LCD_WIDTH,
@@ -117,8 +117,8 @@ void app_main(void) {
   start_board();
   pocket_modules_init();
 
-  m5_pocket_app_config config;
-  m5_pocket_app_config_defaults(&config);
+  pocket_app_config config;
+  pocket_app_config_defaults(&config);
   assert(config.image->facts && config.image->facts->display);
   const uint32_t density = config.image->facts->display->raster_density;
   assert(density >= 1U);
@@ -144,15 +144,15 @@ void app_main(void) {
   if (pocket_modules_has_before_present())
     config.before_present = pocket_modules_before_present;
 
-  m5_pocket_app *app = NULL;
-  ESP_ERROR_CHECK(m5_pocket_app_start(&config, &app));
+  pocket_app *app = NULL;
+  ESP_ERROR_CHECK(pocket_app_start(&config, &app));
   pocket_modules_on_app_start(app);
 
-  m5_pocket_app_stats last = {0};
+  pocket_app_stats last = {0};
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(TAB5_STATS_PERIOD_MS));
-    m5_pocket_app_stats stats;
-    if (m5_pocket_app_get_stats(app, &stats) != ESP_OK)
+    pocket_app_stats stats;
+    if (pocket_app_get_stats(app, &stats) != ESP_OK)
       continue;
     ESP_LOGI(TAG,
              "fps=%.1f skipped=%" PRIu32 " errors=%" PRIu32

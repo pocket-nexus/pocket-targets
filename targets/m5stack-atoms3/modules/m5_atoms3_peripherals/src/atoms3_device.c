@@ -49,8 +49,8 @@ esp_err_t atoms3_device_init(atoms3_device_t *device) {
   uint8_t mac[6] = {0};
   esp_efuse_mac_get_default(mac);
   device->ir_address = (uint16_t)((mac[4] << 8) | mac[5]);
-  m5_pocket_bridge_set_number("irAddress", device->ir_address);
-  m5_pocket_bridge_set_bool("attached", true);
+  pocket_bridge_set_number("irAddress", device->ir_address);
+  pocket_bridge_set_bool("attached", true);
   return ESP_OK;
 }
 
@@ -113,7 +113,7 @@ static void wifi_start(atoms3_device_t *device) {
   if (err != ESP_OK) {
     ESP_LOGE(TAG, "Wi-Fi start: %s", esp_err_to_name(err));
     esp_wifi_deinit();
-    m5_pocket_bridge_post_event("wifiDone", -1);
+    pocket_bridge_post_event("wifiDone", -1);
     return;
   }
   device->wifi_started = true;
@@ -139,7 +139,7 @@ static void wifi_scan(atoms3_device_t *device) {
   esp_err_t err = esp_wifi_scan_start(NULL, false);
   if (err != ESP_OK) {
     ESP_LOGE(TAG, "scan start: %s", esp_err_to_name(err));
-    m5_pocket_bridge_post_event("wifiDone", -1);
+    pocket_bridge_post_event("wifiDone", -1);
   }
 }
 
@@ -156,17 +156,17 @@ static void wifi_publish(void) {
   for (uint16_t i = 0; i < count; i++) {
     char name[16];
     snprintf(name, sizeof(name), "wifi%u", (unsigned)(i + 1));
-    m5_pocket_bridge_set_text(name, (const char *)records[i].ssid);
+    pocket_bridge_set_text(name, (const char *)records[i].ssid);
     rssi[i] = records[i].rssi;
   }
-  m5_pocket_bridge_set_array("wifiRssi", rssi, count);
-  m5_pocket_bridge_post_event("wifiDone", total);
+  pocket_bridge_set_array("wifiRssi", rssi, count);
+  pocket_bridge_post_event("wifiDone", total);
   ESP_LOGI(TAG, "Wi-Fi scan: %u networks", (unsigned)total);
 }
 
 // Functions -----------------------------------------------------------------
 
-static atoms3_function_t function_named(const m5_pocket_request *request) {
+static atoms3_function_t function_named(const pocket_app_request *request) {
   const char *end = request->text + request->text_length;
   const char *arg = request->name + request->name_length;
   while (arg < end && *arg == ' ') {
@@ -208,12 +208,12 @@ static void leave(atoms3_device_t *device) {
   device->active = ATOMS3_FUNC_NONE;
 }
 
-static bool is(const m5_pocket_request *request, const char *name) {
+static bool is(const pocket_app_request *request, const char *name) {
   return request->name_length == strlen(name) &&
          memcmp(request->name, name, request->name_length) == 0;
 }
 
-void atoms3_device_request(void *context, const m5_pocket_request *request) {
+void atoms3_device_request(void *context, const pocket_app_request *request) {
   atoms3_device_t *device = context;
   if (is(request, "enter")) {
     leave(device);
@@ -235,8 +235,8 @@ void atoms3_device_request(void *context, const m5_pocket_request *request) {
     for (size_t i = 0; i < count; i++) {
       values[i] = addresses[i];
     }
-    m5_pocket_bridge_set_array("i2cAddresses", values, count);
-    m5_pocket_bridge_post_event("i2cDone", (double)count);
+    pocket_bridge_set_array("i2cAddresses", values, count);
+    pocket_bridge_post_event("i2cDone", (double)count);
   } else if (is(request, "uart") && request->argc == 3) {
     if (device->uart_open) {
       m5_atoms3_port_a_uart_close();
@@ -256,7 +256,7 @@ void atoms3_device_request(void *context, const m5_pocket_request *request) {
     int g1 = 0, g2 = 0;
     if (device->adc_open && m5_atoms3_port_a_adc_read(32, &g1, &g2) == ESP_OK) {
       const float values[2] = {(float)g1, (float)g2};
-      m5_pocket_bridge_set_array("adc", values, 2);
+      pocket_bridge_set_array("adc", values, 2);
     }
   } else if (is(request, "ir") && request->argc == 2) {
     if (device->ir_ready) {
@@ -286,11 +286,11 @@ void atoms3_device_before_frame(void *context) {
     // direction, so one event per direction and frame is published.
     for (int n; (n = m5_atoms3_port_a_uart_read(bytes, sizeof(bytes))) > 0;) {
       m5_atoms3_usb_serial_write(bytes, (size_t)n);
-      m5_pocket_bridge_post_event("uartRx", bytes[n - 1]);
+      pocket_bridge_post_event("uartRx", bytes[n - 1]);
     }
     for (int n; (n = m5_atoms3_usb_serial_read(bytes, sizeof(bytes))) > 0;) {
       m5_atoms3_port_a_uart_write(bytes, (size_t)n);
-      m5_pocket_bridge_post_event("uartTx", bytes[n - 1]);
+      pocket_bridge_post_event("uartTx", bytes[n - 1]);
     }
     break;
   case ATOMS3_FUNC_PWM:
@@ -298,7 +298,7 @@ void atoms3_device_before_frame(void *context) {
     if (device->usb_ready) {
       int n = m5_atoms3_usb_serial_read(bytes, USB_EVENTS_PER_FRAME);
       for (int i = 0; i < n; i++) {
-        m5_pocket_bridge_post_event("usbRx", bytes[i]);
+        pocket_bridge_post_event("usbRx", bytes[i]);
       }
     }
     break;
@@ -307,7 +307,7 @@ void atoms3_device_before_frame(void *context) {
       m5_atoms3_imu_sample_t s;
       if (m5_atoms3_imu_read(&device->imu, &s) == ESP_OK) {
         const float values[6] = {s.ax, s.ay, s.az, s.gx, s.gy, s.gz};
-        m5_pocket_bridge_set_array("imu", values, 6);
+        pocket_bridge_set_array("imu", values, 6);
       }
     }
     break;

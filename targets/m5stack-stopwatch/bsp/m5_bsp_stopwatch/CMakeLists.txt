@@ -18,8 +18,8 @@ idf_component_register(
   REQUIRED_IDF_TARGETS esp32s3
 )
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wall -Wextra -Werror)
-# IDF relaxes -Wextra; m5_pocket_app's helper restores the strict set when
+# IDF relaxes -Wextra; pocket_app's helper restores the strict set when
 # the program uses the shared application host.
-if(COMMAND m5_strict_warnings)
-  m5_strict_warnings(${COMPONENT_LIB})
+if(COMMAND pocket_strict_warnings)
+  pocket_strict_warnings(${COMPONENT_LIB})
 endif()

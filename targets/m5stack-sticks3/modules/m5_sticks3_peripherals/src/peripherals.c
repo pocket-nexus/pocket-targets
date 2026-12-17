@@ -50,10 +50,10 @@ static void publish_best(void) {
   for (int i = 0; i < BEST_SLOTS; ++i) {
     values[i] = (float)s_best[i];
   }
-  m5_pocket_bridge_set_array("best", values, BEST_SLOTS);
+  pocket_bridge_set_array("best", values, BEST_SLOTS);
 }
 
-static bool request_is(const m5_pocket_request *request, const char *name) {
+static bool request_is(const pocket_app_request *request, const char *name) {
   return request->name_length == strlen(name) &&
          memcmp(request->name, name, request->name_length) == 0;
 }
@@ -71,7 +71,7 @@ static void set_mic(bool on) {
   } else {
     m5_sticks3_mic_stop();
   }
-  m5_pocket_bridge_set_bool("micOn", m5_sticks3_mic_running());
+  pocket_bridge_set_bool("micOn", m5_sticks3_mic_running());
 }
 
 static esp_err_t nvs_start(void) {
@@ -127,46 +127,44 @@ static void store_task(void *arg) {
 void m5_sticks3_peripherals_before_frame(void *context) {
   (void)context;
   const int64_t now = esp_timer_get_time();
-  m5_pocket_bridge_set_number("uptimeMs", ms(now));
-  m5_pocket_bridge_set_number("presentedMs", ms(s_presented_us));
+  pocket_bridge_set_number("uptimeMs", ms(now));
+  pocket_bridge_set_number("presentedMs", ms(s_presented_us));
 
-  m5_pocket_bridge_set_bool("keyFront",
-                            m5_sticks3_key_pressed(M5_STICKS3_KEY_1));
-  m5_pocket_bridge_set_bool("keySide",
-                            m5_sticks3_key_pressed(M5_STICKS3_KEY_2));
-  m5_pocket_bridge_set_number(
-      "frontPressMs", ms(m5_sticks3_key_press_time_us(M5_STICKS3_KEY_1)));
-  m5_pocket_bridge_set_number(
-      "sidePressMs", ms(m5_sticks3_key_press_time_us(M5_STICKS3_KEY_2)));
+  pocket_bridge_set_bool("keyFront", m5_sticks3_key_pressed(M5_STICKS3_KEY_1));
+  pocket_bridge_set_bool("keySide", m5_sticks3_key_pressed(M5_STICKS3_KEY_2));
+  pocket_bridge_set_number("frontPressMs",
+                           ms(m5_sticks3_key_press_time_us(M5_STICKS3_KEY_1)));
+  pocket_bridge_set_number("sidePressMs",
+                           ms(m5_sticks3_key_press_time_us(M5_STICKS3_KEY_2)));
 
   if (now - s_power_polled_us >= POWER_POLL_US) {
     s_power_polled_us = now;
-    m5_pocket_bridge_set_number("batteryLevel", m5_sticks3_battery_level());
-    m5_pocket_bridge_set_bool("charging", m5_sticks3_is_charging());
+    pocket_bridge_set_number("batteryLevel", m5_sticks3_battery_level());
+    pocket_bridge_set_bool("charging", m5_sticks3_is_charging());
   }
   if (now - s_key_polled_us >= POWER_KEY_POLL_US) {
     s_key_polled_us = now;
     if (m5_sticks3_pm1_take_key_event() == M5_STICKS3_PM1_KEY_CLICK) {
-      m5_pocket_bridge_post_event("powerKey", 1);
+      pocket_bridge_post_event("powerKey", 1);
     }
   }
 
   if (s_imu_ok) {
     m5_sticks3_imu_sample_t imu;
     if (m5_sticks3_imu_read(&imu) == ESP_OK) {
-      m5_pocket_bridge_set_number("accelX", imu.accel_x);
-      m5_pocket_bridge_set_number("accelY", imu.accel_y);
-      m5_pocket_bridge_set_number("accelZ", imu.accel_z);
-      m5_pocket_bridge_set_number("gyroX", imu.gyro_x);
-      m5_pocket_bridge_set_number("gyroY", imu.gyro_y);
-      m5_pocket_bridge_set_number("gyroZ", imu.gyro_z);
+      pocket_bridge_set_number("accelX", imu.accel_x);
+      pocket_bridge_set_number("accelY", imu.accel_y);
+      pocket_bridge_set_number("accelZ", imu.accel_z);
+      pocket_bridge_set_number("gyroX", imu.gyro_x);
+      pocket_bridge_set_number("gyroY", imu.gyro_y);
+      pocket_bridge_set_number("gyroZ", imu.gyro_z);
     }
   }
 
   m5_sticks3_mic_level_t level;
   if (m5_sticks3_mic_take_level(&level) == ESP_OK) {
-    m5_pocket_bridge_set_number("micDb", level.rms_dbfs);
-    m5_pocket_bridge_set_number("micPeakDb", level.peak_dbfs);
+    pocket_bridge_set_number("micDb", level.rms_dbfs);
+    pocket_bridge_set_number("micPeakDb", level.peak_dbfs);
   }
 }
 
@@ -177,7 +175,7 @@ void m5_sticks3_peripherals_after_frame(void *context, int32_t status) {
 }
 
 void m5_sticks3_peripherals_on_request(void *context,
-                                       const m5_pocket_request *request) {
+                                       const pocket_app_request *request) {
   (void)context;
   if (request_is(request, "tone") && request->argc >= 2) {
     const uint32_t hz = (uint32_t)request->args[0];
@@ -225,10 +223,10 @@ void m5_sticks3_peripherals_init(void) {
   } else {
     ESP_LOGW(TAG, "NVS unavailable");
   }
-  m5_pocket_bridge_set_bool("bridged", true);
-  m5_pocket_bridge_set_bool("imuOk", s_imu_ok);
-  m5_pocket_bridge_set_bool("micOn", false);
-  m5_pocket_bridge_set_number("seed", (double)esp_random());
+  pocket_bridge_set_bool("bridged", true);
+  pocket_bridge_set_bool("imuOk", s_imu_ok);
+  pocket_bridge_set_bool("micOn", false);
+  pocket_bridge_set_number("seed", (double)esp_random());
   publish_best();
   s_presented_us = esp_timer_get_time();
   m5_sticks3_peripherals_before_frame(NULL);

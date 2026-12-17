@@ -1,15 +1,16 @@
 /* SPDX-License-Identifier: MIT */
 /* Composable M5Stack StopWatch host entry: brings up NVS, CO5300 466x466
- * TE-synced QSPI AMOLED, core-0 CST820 touch task, and `m5_pocket_app`
- * (JS or AOT), dispatching lifecycle hooks to composed `PocketNativeModule`s. */
+ * TE-synced QSPI AMOLED, core-0 CST820 touch task, and `pocket_app`
+ * (JS or AOT), dispatching lifecycle hooks to composed `PocketNativeModule`s.
+ */
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "m5_pocket/app.h"
 #include "m5_stopwatch/bsp.h"
 #include "m5_target/stopwatch.h"
 #include "nvs_flash.h"
+#include "pocket_app/app.h"
 #include "pocket_modules_gen.h"
 
 static const char *TAG = "stopwatch";
@@ -89,9 +90,9 @@ void app_main(void) {
   m5_target_stopwatch_set_handles(&board);
   pocket_modules_init();
 
-  m5_pocket_app_config config;
-  m5_pocket_app_config_defaults(&config);
-  config.display.kind = M5_POCKET_DISPLAY_ESP_LCD;
+  pocket_app_config config;
+  pocket_app_config_defaults(&config);
+  config.display.kind = POCKET_APP_DISPLAY_ESP_LCD;
   config.display.lcd = (pocket_display_esp_lcd_config){
       .panel = board.lcd,
       .io = board.lcd_io,
@@ -118,7 +119,7 @@ void app_main(void) {
     config.on_guest_ready = pocket_modules_on_guest_ready;
   if (pocket_modules_has_before_present())
     config.before_present = pocket_modules_before_present;
-#if CONFIG_M5_POCKET_APP_MODE_AOT
+#if CONFIG_POCKET_APP_MODE_AOT
   config.heap_limit = 4 * 1024 * 1024;
   config.task_stack_bytes = 256 * 1024;
   config.task_stack_caps = MALLOC_CAP_SPIRAM;
@@ -138,8 +139,8 @@ void app_main(void) {
                                           NULL, 0) == pdPASS
                       ? ESP_OK
                       : ESP_ERR_NO_MEM);
-  m5_pocket_app *app = NULL;
-  ESP_ERROR_CHECK(m5_pocket_app_start(&config, &app));
+  pocket_app *app = NULL;
+  ESP_ERROR_CHECK(pocket_app_start(&config, &app));
   pocket_modules_on_app_start(app);
   ESP_LOGI(TAG, "running, free internal=%u psram=%u",
            (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),

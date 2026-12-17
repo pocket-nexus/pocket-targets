@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: MIT */
 /* Composable M5Stack AtomS3 / AtomS3R host entry: brings up GC9107 128x128
  * display (runtime board detection via `m5_bsp_atoms3`), internal-RAM strips,
- * and `m5_pocket_app` (AOT mode; no PSRAM). */
+ * and `pocket_app` (AOT mode; no PSRAM). */
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "m5_atoms3/board.h"
 #include "m5_atoms3/display.h"
-#include "m5_pocket/app.h"
+#include "pocket_app/app.h"
 #include "pocket_modules_gen.h"
 
 static const char *TAG = "atoms3";
@@ -48,9 +48,9 @@ void app_main(void) {
   pocket_modules_init();
   log_heap("board");
 
-  m5_pocket_app_config config;
-  m5_pocket_app_config_defaults(&config);
-  config.display.kind = M5_POCKET_DISPLAY_ESP_LCD;
+  pocket_app_config config;
+  pocket_app_config_defaults(&config);
+  config.display.kind = POCKET_APP_DISPLAY_ESP_LCD;
   config.display.lcd = (pocket_display_esp_lcd_config){
       .panel = display.panel,
       .io = display.io,
@@ -75,8 +75,8 @@ void app_main(void) {
   if (pocket_modules_has_before_present())
     config.before_present = pocket_modules_before_present;
 
-  m5_pocket_app *app = NULL;
-  esp_err_t err = m5_pocket_app_start(&config, &app);
+  pocket_app *app = NULL;
+  esp_err_t err = pocket_app_start(&config, &app);
   log_heap(err == ESP_OK ? "started" : "failed");
   ESP_ERROR_CHECK(err);
   pocket_modules_on_app_start(app);

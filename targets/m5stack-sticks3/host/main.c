@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: MIT */
 /* Composable M5Stack StickS3 host entry: brings up power, keys, backlight,
- * ST7789V2 135x240 display, and `m5_pocket_app` (JS or AOT), dispatching
+ * ST7789V2 135x240 display, and `pocket_app` (JS or AOT), dispatching
  * lifecycle hooks to all composed `PocketNativeModule`s. */
 #include "esp_heap_caps.h"
 #include "esp_log.h"
-#include "m5_pocket/app.h"
 #include "m5_sticks3/board.h"
 #include "m5_sticks3/display.h"
 #include "m5_sticks3/power.h"
+#include "pocket_app/app.h"
 #include "pocket_modules_gen.h"
 
 static const char *TAG = "sticks3";
@@ -29,9 +29,9 @@ void app_main(void) {
 
   pocket_modules_init();
 
-  m5_pocket_app_config config;
-  m5_pocket_app_config_defaults(&config);
-  config.display.kind = M5_POCKET_DISPLAY_ESP_LCD;
+  pocket_app_config config;
+  pocket_app_config_defaults(&config);
+  config.display.kind = POCKET_APP_DISPLAY_ESP_LCD;
   config.display.lcd = (pocket_display_esp_lcd_config){
       .panel = lcd.panel,
       .io = lcd.io,
@@ -58,8 +58,8 @@ void app_main(void) {
   if (pocket_modules_has_before_present())
     config.before_present = pocket_modules_before_present;
 
-  m5_pocket_app *app = NULL;
-  ESP_ERROR_CHECK(m5_pocket_app_start(&config, &app));
+  pocket_app *app = NULL;
+  ESP_ERROR_CHECK(pocket_app_start(&config, &app));
   pocket_modules_on_app_start(app);
   ESP_LOGI(TAG, "sticks3 running, free internal %u, PSRAM %u",
            (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),

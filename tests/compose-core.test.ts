@@ -98,8 +98,12 @@ describe("core codegen: C hook dispatcher & host C11 compilation", () => {
     expect(gen.source).toContain("mod2_init();");
     expect(gen.source.indexOf("mod1_init")).toBeLessThan(gen.source.indexOf("mod2_init"));
     expect(gen.source).toContain("return true;");
+    // The dispatcher header is shared by every platform: it declares the host
+    // types as opaque tags and includes no platform header.
+    expect(gen.header).not.toMatch(/#include "|__has_include/);
+    expect(gen.header).toContain("struct pocket_app_request;");
 
-    const cc = Bun.which("cc") ?? Bun.which("clang") ?? Bun.which("gcc");
+    const cc =Bun.which("cc") ?? Bun.which("clang") ?? Bun.which("gcc");
     if (!cc) return;
 
     const dir = mkdtempSync(join(tmpdir(), "pocket-targets-dispatch-"));
@@ -109,16 +113,21 @@ describe("core codegen: C hook dispatcher & host C11 compilation", () => {
       writeFileSync(
         join(dir, "test_hooks.h"),
         `#pragma once
+#include <stddef.h>
 #include <stdint.h>
-typedef struct m5_pocket_app m5_pocket_app;
-typedef struct m5_pocket_request m5_pocket_request;
+/* Same shape as pocket_app/app.h and pocket_app/bridge.h: tagged structs
+ * behind typedefs, defined after pocket_modules_gen.h declared the tags. */
+typedef struct pocket_app pocket_app;
+typedef struct pocket_app_request {
+  size_t argc;
+} pocket_app_request;
 void mod1_init(void);
 void mod2_init(void);
-void mod1_start(m5_pocket_app *app);
+void mod1_start(pocket_app *app);
 void mod1_before(void *ctx);
 void mod2_before(void *ctx);
 void mod1_after(void *ctx, int32_t status);
-void mod1_req(void *ctx, const m5_pocket_request *req);
+void mod1_req(void *ctx, const pocket_app_request *req);
 uint32_t mod1_btn(void *ctx);
 uint32_t mod2_btn(void *ctx);
 `,
@@ -136,11 +145,11 @@ static void append(const char *s) { strcat(logbuf, s); }
 
 void mod1_init(void) { append("1i;"); }
 void mod2_init(void) { append("2i;"); }
-void mod1_start(m5_pocket_app *app) { (void)app; append("1s;"); }
+void mod1_start(pocket_app *app) { (void)app; append("1s;"); }
 void mod1_before(void *ctx) { (void)ctx; append("1b;"); }
 void mod2_before(void *ctx) { (void)ctx; append("2b;"); }
 void mod1_after(void *ctx, int32_t status) { (void)ctx; if (status == 0) append("1a;"); }
-void mod1_req(void *ctx, const m5_pocket_request *req) { (void)ctx; (void)req; append("1r;"); }
+void mod1_req(void *ctx, const pocket_app_request *req) { (void)ctx; (void)req; append("1r;"); }
 uint32_t mod1_btn(void *ctx) { (void)ctx; return 0x01u; }
 uint32_t mod2_btn(void *ctx) { (void)ctx; return 0x04u; }
 
@@ -238,11 +247,11 @@ describe("core codegen: multi-build-system autolink manifests", () => {
   test("mergeKconfigLines applies last-definition-wins including 'is not set'", () => {
     const merged = mergeKconfigLines([
       "CONFIG_SPIRAM=y",
-      "CONFIG_M5_POCKET_APP_MODE_JS=y",
+      "CONFIG_POCKET_APP_MODE_JS=y",
       "# CONFIG_SPIRAM is not set",
     ]);
     expect(merged).toContain("# CONFIG_SPIRAM is not set");
     expect(merged).not.toContain("CONFIG_SPIRAM=y");
-    expect(merged).toContain("CONFIG_M5_POCKET_APP_MODE_JS=y");
+    expect(merged).toContain("CONFIG_POCKET_APP_MODE_JS=y");
   });
 });

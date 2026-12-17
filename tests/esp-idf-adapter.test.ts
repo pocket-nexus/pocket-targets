@@ -76,13 +76,13 @@ describe("M5Stack composable board targets", () => {
       expect(written.length).toBeGreaterThanOrEqual(5);
 
       const cmake = readFileSync(join(outDir, "autolink.cmake"), "utf8");
-      expect(cmake).toContain("m5_pocket_app");
+      expect(cmake).toContain("pocket_app");
       expect(cmake).toContain("m5_bsp_stopwatch");
       expect(cmake).toContain("native/badge");
 
       const sdkconfig = readFileSync(join(outDir, "sdkconfig.defaults"), "utf8");
       expect(sdkconfig).toContain('CONFIG_IDF_TARGET="esp32s3"');
-      expect(sdkconfig).toContain("CONFIG_M5_POCKET_APP_MODE_AOT=y");
+      expect(sdkconfig).toContain("CONFIG_POCKET_APP_MODE_AOT=y");
       expect(sdkconfig).toContain("CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024");
 
       const yml = readFileSync(join(outDir, "idf_component.yml"), "utf8");
@@ -147,7 +147,7 @@ impl AppModel {
 
       const cargoToml = readFileSync(join(ws, "Cargo.toml"), "utf8");
       expect(cargoToml).toContain("[workspace]");
-      expect(cargoToml).toContain('name = "m5_pocket_app_aot"');
+      expect(cargoToml).toContain('name = "pocket_aot_app"');
       expect(cargoToml).toContain("/fake/pocketjs/engine/microts-runtime");
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -184,7 +184,7 @@ impl AppModel {
       expect(existsSync(join(first.projectDir, "CMakeLists.txt"))).toBe(true);
       expect(existsSync(join(first.projectDir, "main/main.c"))).toBe(true);
       expect(readFileSync(join(first.projectDir, "sdkconfig.defaults"), "utf8")).toContain(
-        "CONFIG_M5_POCKET_APP_MODE_JS=y",
+        "CONFIG_POCKET_APP_MODE_JS=y",
       );
 
       // Re-staging with identical mode & config keeps sdkconfig untouched.
@@ -238,7 +238,7 @@ impl AppModel {
       expect(third.sdkconfigChanged).toBe(true);
       expect(third.aotCrateDir).toBeDefined();
       expect(readFileSync(join(third.projectDir, "sdkconfig.defaults"), "utf8")).toContain(
-        "CONFIG_M5_POCKET_APP_MODE_AOT=y",
+        "CONFIG_POCKET_APP_MODE_AOT=y",
       );
       expect(readFileSync(join(third.projectDir, "main/CMakeLists.txt"), "utf8")).toContain(
         "AOT_CRATE",

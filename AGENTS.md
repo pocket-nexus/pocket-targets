@@ -8,7 +8,7 @@ contributors follow the same rules; [README.md](./README.md) is the overview.
 
 `@pocketjs/targets` turns a PocketJS application into firmware for a specific
 board. It ships board support packages (BSPs), the ESP-IDF app host
-(`m5_pocket_app`, JS or AOT mode), optional peripheral modules, and SDK
+(`pocket_app`, JS or AOT mode), optional peripheral modules, and SDK
 adapters that stage a native project, run `idf.py` / `scons` and flash with
 `esptool` / `sftool`. Each board export is a PocketJS host target
 (`kind: "pocket-host-target/1"`) with a `build` recipe, so the `pocket` CLI
@@ -99,16 +99,21 @@ pass it to `compose({ modules })`.
   | Hook | Signature |
   | --- | --- |
   | `init` | `void fn(void)` |
-  | `onAppStart` | `void fn(m5_pocket_app *app)` |
+  | `onAppStart` | `void fn(pocket_app *app)` |
   | `onGuestReady` (JS mode) | `void fn(void *context, struct JSContext *js_ctx)` |
   | `beforeFrame` | `void fn(void *context)` |
   | `beforePresent` (JS mode) | `int32_t fn(void *context, pocket_runtime *runtime)`, non-zero skips present |
   | `afterFrame` | `void fn(void *context, int32_t status)` |
-  | `onRequest` | `void fn(void *context, const m5_pocket_request *request)` |
+  | `onRequest` | `void fn(void *context, const pocket_app_request *request)` |
   | `buttons` | `uint32_t fn(void *context)` returning `POCKET_BTN_*` bits |
 
-- Native code publishes data with `m5_pocket_bridge_set_number/bool/text/array`
-  and `m5_pocket_bridge_post_event` (`m5_pocket/bridge.h`). Declare the names
+- The headers in `hooks.headers` declare the hook functions and include
+  the headers for the types they use (`pocket_app/app.h`,
+  `pocket_app/bridge.h`, `pocket_runtime.h`). The generated
+  `pocket_modules_gen.h` only forward-declares `struct pocket_app`,
+  `struct pocket_app_request` and `struct pocket_runtime`.
+- Native code publishes data with `pocket_bridge_set_number/bool/text/array`
+  and `pocket_bridge_post_event` (`pocket_app/bridge.h`). Declare the names
   in `bridge.fields` and `bridge.events` so AOT code generation binds them.
 - **JS mode** delivers bridge data only when `main.tsx` calls
   `connectDevice(host)` from `@pocketjs/targets/bridge` inside `mount()`.
@@ -141,7 +146,7 @@ working ESP-IDF layout.
 | `conflicting bridge field type for "x"` | Two modules declare field `x` with different types. |
 | `unknown esp-idf deploy option` / `unknown sifli deploy option` | An argument after `--` that the flasher helper does not accept. |
 | `SiFli deploy requires --port` | SiFli has no port auto-detection; pass `--port` or set `SIFLI_PORT`. |
-| `m5_pocket_app: AOT mode supports esp32s3 and esp32p4` | AOT builds only on those chips. |
+| `pocket_app: AOT mode supports esp32s3 and esp32p4` | AOT builds only on those chips. |
 
 A changed `sdkconfig.defaults` (mode switch, new module, new `sdkconfig`
 line) deletes `sdkconfig` and `idf-build/` and reconfigures; the slower next
@@ -155,8 +160,8 @@ build is expected.
 | --- | --- |
 | Module schema, DAG resolution, C dispatcher, autolink formats | `core/module.ts`, `core/codegen.ts`, `core/target.ts` |
 | ESP-IDF staging, `idf.py` invocation, AOT workspace, esptool | `kits/esp-idf/adapter.ts`, `aot-gen.ts`, `flash.ts` |
-| ESP-IDF app host C code, Kconfig, `m5_pocket_app()` CMake | `kits/esp-idf/components/m5_pocket_app/` |
-| AOT host crate (Rust) | `kits/esp-idf/rust/m5_pocket_aot*/` |
+| ESP-IDF app host C code, Kconfig, `pocket_app()` CMake | `kits/esp-idf/components/pocket_app/` |
+| AOT host crate (Rust) | `kits/esp-idf/rust/pocket_app_aot*/` |
 | SiFli staging, SCons, sftool | `kits/sifli/adapter.ts`, `flash.ts` |
 | One board's drivers, pins, bring-up | `targets/<board>/bsp/`, `targets/<board>/host/` |
 | One board's peripheral bridge | `targets/<board>/modules/` and its declaration in `targets/<board>/index.ts` |
@@ -166,7 +171,7 @@ build is expected.
 ### Invariants
 
 1. **BSPs do not depend on PocketJS.** Nothing under `targets/*/bsp/`
-   includes `pocket_*`, `m5_pocket/*` or generated headers. PocketJS glue
+   includes `pocket_*`, `pocket_app/*` or generated headers. PocketJS glue
    lives in `host/` and `modules/`.
 2. **No runtime import of `@pocketjs/framework` in `core/`, the kit adapters
    or `targets/*/index.ts`.** Use `import type`. Board `index.ts` files import
@@ -186,11 +191,11 @@ build is expected.
 5. **Kconfig precedence, lowest to highest:** board `sdkconfig.defaults`;
    each module in dependency order (its `sdkconfigDefaults` files, then its
    `sdkconfig` lines); `compose({ sdkconfig })`; the mode line
-   (`CONFIG_M5_POCKET_APP_MODE_*`). The last definition of a symbol wins.
+   (`CONFIG_POCKET_APP_MODE_*`). The last definition of a symbol wins.
    SiFli `proj.conf` follows the same rule: board `projConf`, module
    `projConf` in dependency order, `compose({ projConf })`.
 6. **`host/main.c` calls every dispatcher entry point**:
-   `pocket_modules_init()` before `m5_pocket_app_start`,
+   `pocket_modules_init()` before `pocket_app_start`,
    `before_frame` / `after_frame` / `on_request` in the app config,
    `buttons`, `on_guest_ready` and `before_present` when the matching
    `pocket_modules_has_*()` returns true, and
@@ -206,7 +211,7 @@ build is expected.
    source to `THIRD_PARTY_NOTICES.txt`.
 10. **Warning rule: C code compiles warning-free under `-Wall -Wextra -Werror`.**
     Every ESP-IDF component's `CMakeLists.txt` calls
-    `m5_strict_warnings(${COMPONENT_LIB})` (from `m5_pocket_app`'s
+    `pocket_strict_warnings(${COMPONENT_LIB})` (from `pocket_app`'s
     `project_include.cmake`) and falls back to
     `-Wall -Wextra -Werror` when the command is absent, so a BSP builds in a
     project without PocketJS. New components follow the same pattern.

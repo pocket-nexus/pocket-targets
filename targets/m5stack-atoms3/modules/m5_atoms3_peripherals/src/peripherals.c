@@ -19,7 +19,7 @@ void m5_atoms3_peripherals_before_frame(void *context) {
 }
 
 void m5_atoms3_peripherals_on_request(void *context,
-                                      const m5_pocket_request *request) {
+                                      const pocket_app_request *request) {
   (void)context;
   atoms3_device_request(&s_device, request);
 }
