@@ -1,11 +1,75 @@
-SiFli and MosaicoX
+Third-party notices for @pocketjs/targets
+=========================================
 
-The board package and peripheral drivers under
-targets/sifli-sf32lb57-mosaicox/boards and
-targets/sifli-sf32lb57-mosaicox/peripherals use the MosaicoX BSP. The
-reference board design is https://github.com/weixuna/sf-mosaico. The files
-retain their source headers. Code marked Apache-2.0 is covered by
-LICENSES/Apache-2.0.txt.
+The code written for this repository is MIT licensed. The directories below
+contain files ported or copied from other projects. Those files keep their
+original copyright and SPDX-License-Identifier lines; where a header and this
+index differ, the header of the file is authoritative. Each BSP README.md
+lists the exact upstream revisions and the files taken from them.
+
+Licence texts:
+  Apache-2.0      LICENSES/Apache-2.0.txt
+  BSD-3-Clause    targets/*/bsp/*/licenses/Bosch-BMI270-SensorAPI-BSD-3-Clause.txt
+                  (also reproduced in the headers of the Bosch files)
+  BSD-2-Clause    targets/m5stack-stopwatch/bsp/m5_bsp_stopwatch/licenses/LovyanGFX-FreeBSD.txt
+  MIT             targets/*/bsp/*/licenses/*-MIT.txt and the file headers
+
+Firmware built from these files contains the BSD-licensed code listed below
+and must reproduce those notices in its documentation.
+
+
+targets/m5stack-tab5/bsp/m5_bsp_tab5
+------------------------------------
+Source: M5Stack M5Tab5-UserDemo (https://github.com/m5stack/M5Tab5-UserDemo)
+  - Board, display, panel init tables, ST7121/ST7123 drivers, SD card and
+    audio code from the m5stack_tab5 BSP component: Apache-2.0
+    (Espressif Systems (Shanghai) CO LTD, M5Stack Technology CO LTD)
+  - RTC, power monitor, IMU and interface code from the factory HAL: MIT
+    (M5Stack Technology CO LTD); power_monitor.c derives from
+    jarzebski/Arduino-INA226, MIT, Copyright (c) 2014-2023 Korneliusz Jarzębski
+  - src/bmi270/: Bosch Sensortec BMI270 SensorAPI, BSD-3-Clause,
+    Copyright (c) 2023 Bosch Sensortec GmbH
+
+targets/m5stack-corep4x/bsp/m5_bsp_corep4x
+------------------------------------------
+Source: M5Stack M5CoreP4X-UserDemo (https://github.com/m5stack/M5CoreP4X-UserDemo), MIT
+  - M5IOE1 and M5PM1 drivers (https://github.com/m5stack/M5IOE1,
+    https://github.com/m5stack/M5PM1): MIT, M5Stack Technology CO LTD
+  - st7102.c/.h, panel_init_st7102.h: Espressif esp_lcd_st7102, Apache-2.0
+  - cst3530.c/.h: esp_lcd_touch_cst3xx (Espressif, Waveshare), Apache-2.0
+  - audio and RTC files carry the copyright lines of the factory firmware's
+    contributors (exia, ESP-IDF Community), MIT
+
+targets/m5stack-stopwatch/bsp/m5_bsp_stopwatch
+----------------------------------------------
+Source: M5Stack M5StopWatch-UserDemo (https://github.com/m5stack/M5StopWatch-UserDemo), MIT
+  - M5PM1, M5IOE1 drivers: MIT, M5Stack Technology CO LTD
+  - AMOLED QSPI framing in co5300.c: LovyanGFX Panel_AMOLED as shipped in
+    M5GFX, FreeBSD (BSD-2-Clause-Views), lovyan03
+  - bmi270_config.c: Bosch Sensortec BMI270 SensorAPI configuration file,
+    BSD-3-Clause, Bosch Sensortec GmbH
+  - bmi270.c/.h: lbuque/BMI270_BMM150_Sensor (MIT) and the BMI270 SensorAPI
+    register sequence (BSD-3-Clause)
+
+targets/m5stack-sticks3/bsp/m5_bsp_sticks3
+------------------------------------------
+Sources: M5Stack M5GFX, M5Unified and uiflow-micropython, MIT
+  - display.c panel init sequence: LovyanGFX as shipped in M5GFX, FreeBSD
+    (BSD-2-Clause)
+  - bmi270_config.c, bmi270.c/.h: as in m5_bsp_stopwatch (BSD-3-Clause, MIT)
+
+targets/m5stack-atoms3/bsp/m5_bsp_atoms3
+----------------------------------------
+Sources: M5Stack M5GFX, M5Unified, M5AtomS3-UserDemo and uiflow-micropython, MIT
+  - ir_nec.c, ir.h: Espressif infrared_tools (via M5AtomS3-UserDemo), Apache-2.0
+  - panel_gc9107.c: ESP-IDF esp_lcd_panel_st7789.c structure, Apache-2.0
+  - bmi270_config.c, bmi270.c/.h: as in m5_bsp_stopwatch (BSD-3-Clause, MIT)
+
+targets/sifli-sf32lb57-mosaicox/boards and targets/sifli-sf32lb57-mosaicox/peripherals
+---------------------------------------------------------------------------------------
+The board package and peripheral drivers use the MosaicoX BSP. The reference
+board design is https://github.com/weixuna/sf-mosaico. Files derived from the
+SiFli SDK are Apache-2.0.
 
 SPDX-FileCopyrightText: 2019-2022 SiFli Technologies(Nanjing) Co., Ltd
 SPDX-FileCopyrightText: 2026 SiFli Technologies(Nanjing) Co., Ltd

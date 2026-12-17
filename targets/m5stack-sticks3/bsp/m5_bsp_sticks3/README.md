@@ -5,6 +5,15 @@ component powers the board up through the M5PM1 PMIC and returns ESP-IDF
 handles and small driver APIs. It has no PocketJS dependency.
 `REQUIRED_IDF_TARGETS esp32s3`, ESP-IDF `>=6.0,<6.3`.
 
+## In @pocketjs/targets
+
+| Role | Where |
+| --- | --- |
+| Native module | `m5stackStickS3Bsp` from `@pocketjs/targets/m5stack-sticks3` |
+| Board target | `m5stackStickS3`, host ID `m5-sticks3` (JS default, AOT): `../../host/main.c` powers the board, drives the ST7789 through `pocket_display_esp_lcd` in two 40-row strips and runs the app task with its stack in PSRAM |
+| Peripheral module | `m5stackStickS3Peripherals` (`../../modules/m5_sticks3_peripherals`): keys with ISR timestamps, battery and power key, IMU, microphone level, speaker tones, brightness and NVS values on the device bridge |
+| Standalone use | Add this directory to `EXTRA_COMPONENT_DIRS` and `m5_bsp_sticks3` to `REQUIRES` |
+
 ## API
 
 | Header | Function |
@@ -86,7 +95,7 @@ original copyright and license lines; this component's own code is MIT.
 for the register map; the port follows M5Unified's smaller driver.
 
 The BMI270 driver is a copy of this repository's
-`platforms/esp-idf/m5_bsp_stopwatch/src/bmi270.{c,h}` and `bmi270_config.c`
+`targets/m5stack-stopwatch/bsp/m5_bsp_stopwatch/src/bmi270.{c,h}` and `bmi270_config.c`
 with the symbol prefix changed (`m5_sticks3_bmi270_`) and the I2C address
 passed in; the configuration array is byte-identical. Its sources:
 

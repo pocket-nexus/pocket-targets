@@ -1,0 +1,444 @@
+# @pocketjs/targets
+
+[English](./README.md) · **简体中文**
+
+**让 [PocketJS](https://github.com/pocket-nexus/pocketjs) 应用跑在真实的开发板上。**
+`@pocketjs/targets` 打包了从 PocketJS 应用到可烧录固件之间的全部环节：板级支持包（BSP）、
+以 **JS（QuickJS）** 或 **AOT（MicroTS → Rust）** 模式运行应用的固件宿主、可选的外设模块，
+以及驱动厂商 SDK（`idf.py`、`scons`）和烧录工具（`esptool`、`sftool`）的适配器。
+
+在 `pocket.host.config.ts` 里导入一个板子目标，`pocket build --deploy` 就会生成原生工程、
+调用厂商 SDK 编译并烧录到板子上。你的仓库只保留 UI 代码，以及确有需要时自己的原生插件：
+不需要 fork SDK 工程，也不需要复制 `main.c`、分区表或 AOT crate。
+
+[![npm](https://img.shields.io/npm/v/%40pocketjs%2Ftargets?label=%40pocketjs%2Ftargets)](https://www.npmjs.com/package/@pocketjs/targets)
+[![CI](https://github.com/pocket-nexus/pocket-targets/actions/workflows/ci.yml/badge.svg)](https://github.com/pocket-nexus/pocket-targets/actions/workflows/ci.yml)
+[![PocketJS](https://img.shields.io/badge/%40pocketjs%2Fframework-%E2%89%A50.17-34d399)](https://github.com/pocket-nexus/pocketjs)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
+
+## 支持的板子
+
+| 板子 | SoC | 屏幕 | 应用可用的输入 | JS | AOT | SDK |
+| --- | --- | --- | --- | :-: | :-: | --- |
+| [M5Stack Tab5](./targets/m5stack-tab5/) | ESP32-P4 | 5" 720×1280 MIPI-DSI，按 2× 绘制为 640×360 横屏 | 触摸 | ✅ 默认 | ✅ | ESP-IDF |
+| [M5Stack CoreP4X (C157)](./targets/m5stack-corep4x/) | ESP32-P4 rev 3 | 2.64" 480×480 MIPI-DSI，双缓冲 | 触摸 | ✅ 默认 | ✅ | ESP-IDF |
+| [M5Stack StopWatch (C152)](./targets/m5stack-stopwatch/) | ESP32-S3 | 1.75" 466×466 圆形 AMOLED，TE 同步 | 触摸 | ✅ 默认 | ✅ | ESP-IDF |
+| [M5Stack StickS3 (K150)](./targets/m5stack-sticks3/) | ESP32-S3 + 8 MB PSRAM | 1.14" 135×240 IPS | 正面与侧面按键（需外设模块） | ✅ 默认 | ✅ | ESP-IDF |
+| [M5Stack AtomS3 / AtomS3R](./targets/m5stack-atoms3/) | ESP32-S3，不使用 PSRAM | 0.85" 128×128 IPS | 屏幕按键（需外设模块） | — | ✅ 仅 AOT | ESP-IDF |
+| [SiFli SF32LB57 MosaicoX](./targets/sifli-sf32lb57-mosaicox/) | SF32LB57 | 480×480 AMOLED，EPIC GPU | 触摸、KEY1 | ✅ 仅 JS | — | SiFli SDK（SCons） |
+
+**同一个 AtomS3 固件可同时运行在 AtomS3 和 AtomS3R 上**：BSP 在启动时从 eFuse 读取芯片封装，
+据此选择对应板子的引脚和芯片。AtomS3 目标只支持 AOT，因为 QuickJS guest 放不进内部 RAM。
+
+<details>
+<summary><b>导入路径、Host ID 与可选模块</b></summary>
+
+| 板子 | 导入路径 | 目标导出名 | Host ID（`--target`） | 逻辑视口 | 可选模块 |
+| --- | --- | --- | --- | --- | --- |
+| Tab5 | `@pocketjs/targets/m5stack-tab5` | `m5stackTab5` | `m5stack-tab5` | 640×360，密度 2 | `m5stackTab5Peripherals` |
+| CoreP4X | `@pocketjs/targets/m5stack-corep4x` | `m5stackCoreP4X` | `m5stack-corep4x` | 480×480 | — |
+| StopWatch | `@pocketjs/targets/m5stack-stopwatch` | `m5stackStopwatch` | `m5stack-stopwatch` | 466×466 | — |
+| StickS3 | `@pocketjs/targets/m5stack-sticks3` | `m5stackStickS3` | `m5-sticks3` | 135×240 | `m5stackStickS3Peripherals` |
+| AtomS3 / AtomS3R | `@pocketjs/targets/m5stack-atoms3` | `m5stackAtomS3` | `m5stack-atoms3` | 128×128 | `m5stackAtomS3Peripherals` |
+| MosaicoX | `@pocketjs/targets/sifli-sf32lb57-mosaicox` | `sifliSf32lb57MosaicoX` | `sifli-sf32lb57-mosaicox` | 480×480 | — |
+
+每块 M5Stack 板子还把自己的 BSP 导出为原生模块（`m5stackTab5Bsp`、`m5stackStickS3Bsp` 等）；
+外设代码需要屏幕或触摸句柄的板子，还会导出宿主模块（`m5stackTab5Host`、`m5stackStopwatchHost`、
+`m5stackCoreP4XHost`）。你自己的模块在 `depends` 中声明其中之一即可。MosaicoX 的板级模块导出为
+`sifliSf32lb57MosaicoXBoard`。
+
+| 可选模块 | 写入设备桥（device bridge）的内容 |
+| --- | --- |
+| `m5stackTab5Peripherals` | INA226 总线电压与电流、RX8130CE RTC、BMI270 IMU、CPU 温度、USB-C / USB-A / 耳机插入检测、屏幕面板型号、SD 卡目录、RS485 文本、I2C 扫描；以及开关、背光、休眠、关机等请求 |
+| `m5stackStickS3Peripherals` | 带中断时间戳的正面/侧面按键、PM1 电量、充电状态与电源键点击、BMI270 IMU、麦克风电平、扬声器音调、亮度、NVS 持久化数值 |
+| `m5stackAtomS3Peripherals` | 按键单击 / 长按映射为 `POCKET_BTN_CIRCLE` / `POCKET_BTN_CROSS`、MPU6886 或 BMI270 IMU、红外 NEC 发射、I2C 扫描、Wi-Fi 扫描、UART 监视、PWM、ADC、USB Serial/JTAG |
+
+</details>
+
+新增一块板子就是在 `targets/` 下加一个目录，再在 `package.json` 和 `index.ts` 中导出；
+详见[参与贡献](#参与贡献)。
+
+## 它能做什么
+
+- **一条命令为板子构建并烧录应用。** `pocket build` 生成 ESP-IDF 或 SiFli SCons 工程，
+  调用厂商构建并输出一个 `<output>.bin`；`pocket build --deploy` 在此基础上完成烧录。
+- **每次构建都可以在 JS 与 AOT 之间切换。** `compose({ mode: "aot" })` 用 MicroTS 把同一份
+  TypeScript 源码编译成 Rust 静态库，并自动生成对应的 Cargo 工作区；`mode: "js"` 则嵌入
+  QuickJS bundle。
+- **不改动板子本身就能加入外设和你自己的 C 代码。** 外设服务和产品插件都是 `PocketNativeModule`。
+  模块声明 ESP-IDF 组件或 SCons 源文件、Kconfig 配置、组件仓库依赖、生命周期钩子（`init`、
+  `beforeFrame`、`onRequest` 等）以及它写入的设备桥字段；`compose({ modules })` 会把这些全部接入固件。
+- **把硬件数据以类型化字段交给应用。** C 代码调用 `m5_pocket_bridge_set_number("batteryLevel", 87)`，
+  应用读取 `device.batteryLevel`。JS 模式下由 `connectDevice()` 每帧投递；AOT 模式下由生成的
+  Rust 宿主写入同样的字段。
+- **保留已有的原生工程。** `pocket-targets-sync` 生成自动链接文件（`autolink.cmake`、
+  `autolink_scons.py`、合并后的 `sdkconfig.defaults` / `proj.conf`、C 钩子分发器），
+  `idf.py`、`scons`、`cmake`、`west` 或 `cargo` 工程只需一行 include 即可接入。
+- **脱离 PocketJS 单独使用 BSP。** 每个 `targets/*/bsp/*` 目录都是不依赖 PocketJS 的普通
+  ESP-IDF 组件，并逐个引脚记录了移植来源的上游代码。
+
+## 工作原理
+
+```mermaid
+flowchart TB
+  app["你的应用<br/>main.tsx · pocket.host.config.ts"]
+  plugin["你的原生模块<br/>（可选）"]
+  subgraph pkg["@pocketjs/targets"]
+    target["targets/#lt;board#gt;<br/>BSP · 宿主 main.c · pocket.host.json<br/>分区表 · sdkconfig / proj.conf"]
+    core["core/<br/>模块依赖图 · 钩子分发器 · autolink 生成器"]
+    kit["kits/esp-idf · kits/sifli<br/>工程生成 · AOT 工作区 · 烧录"]
+  end
+  cli["pocket build / pocket build --deploy<br/>（@pocketjs/cli）"]
+  sdk["厂商 SDK 与烧录工具<br/>idf.py + esptool · scons + sftool"]
+  fw["板子上的 #lt;output#gt;.bin"]
+
+  app --> cli
+  plugin --> target
+  target --> core --> kit
+  cli --> kit --> sdk --> fw
+```
+
+| 层 | 目录 | 职责 |
+| --- | --- | --- |
+| 模块模型 | [`core/`](./core/) | `defineNativeModule()`、按 `depends` 做拓扑排序、生成 `pocket_modules_gen.{h,c}`（C 钩子分发器），以及为 `esp-idf`、`sifli`、`cmake`、`zephyr`、`cargo` 生成 autolink 文件 |
+| SDK 套件 | [`kits/esp-idf/`](./kits/esp-idf/)、[`kits/sifli/`](./kits/sifli/) | 把板子描述转换成兼容 `defineHostTarget()` 的对象，提供 `.compose()` 与 `.syncAutolink()`；生成原生工程和 AOT Cargo 工作区，执行 SDK 构建，合并并烧录二进制 |
+| ESP-IDF 应用宿主 | [`kits/esp-idf/components/m5_pocket_app`](./kits/esp-idf/components/m5_pocket_app/) | 在板子的屏幕和输入上以 JS 或 AOT 模式运行应用的 ESP-IDF 组件，并提供设备桥 |
+| 板子 | [`targets/`](./targets/) | 每块板子一个目录：BSP、宿主 `main.c`、宿主契约、默认配置、可选外设模块、`index.ts` |
+
+板子目标本身就是一个 PocketJS host target（`kind: "pocket-host-target/1"`），并带有 `build`
+构建配方，因此 `pocket check`、`pocket compile`、`pocket build` 按内置宿主的方式处理它。
+**宿主契约（`pocket.host.json`）描述设备是什么**（视口、刷新节奏、输入能力）；
+**构建配方描述固件如何产出。** 当组合进来的模块新增了能力（capabilities），适配器会派生出
+一份包含这些能力的新宿主契约。
+
+## 快速开始
+
+### 环境要求
+
+| 适用于 | 需要安装 |
+| --- | --- |
+| 所有构建 | [Bun](https://bun.sh) 1.2 及以上、[`@pocketjs/cli`](https://www.npmjs.com/package/@pocketjs/cli)（`bun add -g @pocketjs/cli`）、应用中的 `@pocketjs/framework` 0.17 及以上、通过 `rustup` 安装的 Rust |
+| ESP32 系列板子 | [ESP-IDF](https://docs.espressif.com/projects/esp-idf/) `>=6.0,<6.3`（设置 `IDF_PATH`，或安装在 `~/esp/esp-idf`）、`esptool`（随 ESP-IDF 提供） |
+| ESP32-S3 板子 | 乐鑫 Xtensa Rust 工具链 `esp`，用 [`espup`](https://github.com/esp-rs/espup) 安装 |
+| ESP32-P4 板子 | PocketJS `rust-toolchain.toml` 固定的 Rust 工具链，并安装 `riscv32imafc-unknown-none-elf` target |
+| SiFli 板子 | [SiFli SDK](https://github.com/OpenSiFli/SiFli-SDK)（设置 `SIFLI_SDK`，或已 source 其 `export.sh`）、`scons`、Rust target `thumbv8m.main-none-eabihf`、[`sftool`](https://github.com/OpenSiFli/sftool) |
+
+两种模式都需要 Rust：JS 构建会从源码编译 PocketJS 运行时静态库，AOT 构建还会编译应用库。
+当 `idf.py` 或 `scons` 不在 `PATH` 中时，构建适配器会自行 source `$IDF_PATH/export.sh`
+或 SiFli SDK 的 `export.sh`。SiFli 构建会通过 PocketJS 获取 QuickJS-NG 源码，
+除非 `POCKETJS_QUICKJS_SOURCE` 指定了一个目录。
+
+### 1. 安装
+
+```sh
+bun add @pocketjs/framework @pocketjs/targets
+```
+
+想使用尚未发布的改动时，可以改从 Git 安装：`bun add github:pocket-nexus/pocket-targets`。
+
+### 2. 让应用指向一块板子
+
+```ts
+// pocket.host.config.ts
+import { defineHostConfig } from "@pocketjs/framework/host-config";
+import { m5stackTab5 } from "@pocketjs/targets/m5stack-tab5";
+
+export default defineHostConfig({
+  host: m5stackTab5,
+  app: {
+    id: "com.example.tab5.hello",
+    title: "Tab5 Hello",
+    version: "0.1.0",
+    entry: "main.tsx",
+    output: "tab5-hello",
+    framework: "solid",
+    viewport: { fixed: { logical: [640, 360], presentation: "native" } },
+    features: ["input.touch", "text.glyphs.baked"],
+    tickHz: 60,
+  },
+});
+```
+
+[`examples/tab5-hello`](./examples/tab5-hello/) 是一个完整的 Tab5 触摸示例应用。
+
+### 3. 构建与烧录
+
+```sh
+pocket check                                         # 用板子的宿主契约校验应用
+pocket build                                         # -> dist/runtime/tab5-hello.bin
+pocket build --deploy -- --port /dev/cu.usbmodem101  # 构建后通过 USB 烧录
+```
+
+`pocket build` 默认输出到配置文件旁的 `dist/runtime/`，可用 `--out` 指定其他目录。
+生成的原生工程保留在该目录下便于排查：ESP-IDF 为 `idf-project/`、`idf-build/`，AOT 模式还有
+`aot-workspace/`；SiFli 为 `sifli-project/`。`sdkconfig.defaults` 或 `proj.conf` 发生变化时，
+下一次构建会清除旧配置并重新配置。
+
+`--` 之后的参数传给烧录工具：
+
+| ESP-IDF（`esptool`） | SiFli（`sftool`） |
+| --- | --- |
+| `--port <dev>` / `-p`（默认 `$ESPPORT`，否则由 esptool 自动探测） | `--port <dev>` / `-p`（必填；默认 `$SIFLI_PORT` 或 `$SFTOOL_PORT`） |
+| `--baud <rate>` / `-b`（默认 460800） | `--baud <rate>` / `-b`（默认 1000000） |
+| `--merged`：把合并镜像写到 `0x0`（会擦除 NVS） | `--with-bootloader`：同时烧录 bootloader |
+| `--esptool <cmd>`（或 `$POCKET_ESPTOOL`） | `--sftool <cmd>`（或 `$POCKET_SFTOOL`） |
+| `--dry-run`：只打印命令 | `--dry-run`：只打印命令 |
+
+不加 `--merged` 时，ESP-IDF 烧录按 `flasher_args.json` 把每个分段写到各自偏移，NVS 数据保持不变。
+
+## 组合模块
+
+### 板载外设与 AOT 模式
+
+```ts
+import { defineHostConfig } from "@pocketjs/framework/host-config";
+import { m5stackStickS3, m5stackStickS3Peripherals } from "@pocketjs/targets/m5stack-sticks3";
+
+export default defineHostConfig({
+  host: m5stackStickS3.compose({
+    mode: "aot",                          // StickS3 默认 "js"，也可选 "aot"
+    modules: [m5stackStickS3Peripherals], // 按键、电池、IMU、麦克风、扬声器接入设备桥
+  }),
+  app: {
+    id: "com.example.sticks3.app",
+    title: "StickS3 App",
+    version: "0.1.0",
+    entry: "main.tsx",
+    output: "sticks3-app",
+    framework: "solid",
+    viewport: { fixed: { logical: [135, 240], presentation: "native" } },
+    features: ["input.buttons", "text.glyphs.baked"],
+    tickHz: 30,
+    aot: true,
+    model: "compiled",
+  },
+});
+```
+
+`compose()` 返回一个新目标，原目标保持不变；可以链式调用，`extend()` 是它的别名。
+
+| ESP-IDF `compose()` 选项 | 作用 |
+| --- | --- |
+| `mode` | `"js"` 或 `"aot"`；目标会拒绝它不支持的模式（AtomS3 仅支持 AOT） |
+| `modules` | 额外的 `PocketNativeModule`，连同其 `depends` 一起解析 |
+| `sdkconfig` | 在板子和模块默认值之后应用的 `CONFIG_…` 配置行 |
+| `partitions` | 替换板子默认分区表的 CSV（模块的 `espIdf.partitions` 也可以替换） |
+| `host` | 改用另一份 `pocket.host.json` |
+| `bridge` | 供 AOT 代码生成使用的应用级桥字段与事件 |
+| `aot.images` | `"preload"`、`"in-place"` 或 `"none"`：AOT 图片的加载方式 |
+| `aot.textureBudget` | `"in-place"` 图片的纹理预算（字节） |
+| `aot.customCrate` | 用手写的 AOT crate 替代自动生成的工作区 |
+| `aot.customValueRust`、`aot.customEventRust` | 插入到生成的 value / event 处理函数中的 Rust 语句 |
+
+| SiFli `compose()` 选项 | 作用 |
+| --- | --- |
+| `modules` | 额外的 `PocketNativeModule` |
+| `projConf` | 最后合并进 `proj.conf` 的 `CONFIG_…` 配置行 |
+| `host` | 改用另一份 `pocket.host.json` |
+| `linkerOrderFile` | 链接段排序文件（`-Wl,--section-ordering-file=`） |
+
+### 你自己的原生插件
+
+```ts
+import { defineHostConfig } from "@pocketjs/framework/host-config";
+import { defineNativeModule } from "@pocketjs/targets/core";
+import { m5stackStopwatch, m5stackStopwatchHost } from "@pocketjs/targets/m5stack-stopwatch";
+
+const badge = defineNativeModule({
+  id: "stopwatch-badge",
+  root: import.meta.dir,
+  depends: [m5stackStopwatchHost],           // 可以访问 m5_target/stopwatch.h
+  espIdf: {
+    components: ["./native/badge"],           // ESP-IDF 组件目录
+    requires: ["badge"],
+    idfDependencies: { "espressif/esp_jpeg": "1.3.2" },
+    sdkconfig: ["CONFIG_ESP_WIFI_ENABLED=y"],
+  },
+  hooks: {
+    headers: ["badge_plugin.h"],
+    init: "badge_plugin_init",
+    beforeFrame: "badge_plugin_before_frame",
+    onRequest: "badge_plugin_on_request",
+  },
+  bridge: {
+    fields: ["badgeSlots", "badgeActive"],
+    events: [{ event: "badgeClosed", field: "badgeClosed", op: "increment" }],
+  },
+});
+
+export default defineHostConfig({
+  host: m5stackStopwatch.compose({ mode: "aot", modules: [badge] }),
+  app: { /* … */ },
+});
+```
+
+生成的 `pocket_modules_gen.c` 按依赖顺序调用各模块的钩子；板子的 `host/main.c` 在固件生命周期的
+固定位置调用这个分发器：
+
+| 钩子 | C 签名 | 调用时机 |
+| --- | --- | --- |
+| `init` | `void fn(void)` | 一次，在屏幕和输入初始化之后、应用启动之前 |
+| `onAppStart` | `void fn(m5_pocket_app *app)` | 一次，在 `m5_pocket_app_start` 成功之后 |
+| `onGuestReady` | `void fn(void *context, struct JSContext *js_ctx)` | JS 模式：QuickJS 上下文创建之后、bundle 执行之前 |
+| `beforeFrame` | `void fn(void *context)` | 每帧，在应用 tick 之前 |
+| `beforePresent` | `int32_t fn(void *context, pocket_runtime *runtime)` | JS 模式：每帧在运行时推进之后、present 之前；返回非零会跳过 present 并作为该帧状态 |
+| `afterFrame` | `void fn(void *context, int32_t status)` | 每帧，在 present 之后 |
+| `onRequest` | `void fn(void *context, const m5_pocket_request *request)` | 应用每发出一条请求字符串调用一次 |
+| `buttons` | `uint32_t fn(void *context)` | 每帧；所有模块返回的 `POCKET_BTN_*` 掩码按位或 |
+
+模块还可以贡献宿主能力（`capabilities`）、构建期 `.pak` 资源烘焙器（`assets`），以及其他构建系统的
+挂载点（`sifli`、`cmake`、`zephyr`、`cargo`）。完整定义见 [`core/module.ts`](./core/module.ts)。
+
+### 设备桥
+
+设备桥把数值从原生代码传给应用，并把请求字符串从应用传回原生代码。
+
+```c
+#include "m5_pocket/bridge.h"
+
+m5_pocket_bridge_set_number("batteryLevel", 87);
+m5_pocket_bridge_set_bool("charging", true);
+m5_pocket_bridge_set_text("rs485Text", "OK");
+m5_pocket_bridge_post_event("powerKey", 1);   // 进入队列，只投递一次
+```
+
+- **JS 模式**：在 `mount()` 中调用 `@pocketjs/targets/bridge` 的 `connectDevice(host)`。
+  它每帧把变化的数值交给 `hostNumber` / `hostText` / `hostArray`，把事件交给 `hostEvent`，
+  并把 `takeRequests()` 返回的字符串传给原生请求处理函数。
+- **AOT 模式**：`main.tsx` 不会执行。适配器扫描 MicroTS 输出中的 `device_<field>_mut()` 访问器，
+  生成写入每个已声明字段、执行每条事件绑定（`increment`、`add`、`set`、`push`）的 Rust 代码。
+
+槽位数量、事件队列深度、文本 / 数组长度上限都是 `m5_pocket_app` 的 Kconfig 选项
+（`CONFIG_M5_POCKET_BRIDGE_*`）。
+
+## 保留自己的原生工程（Bare 模式）
+
+如果已有的 `idf.py`、`scons`、`cmake`、`west` 或 `cargo` 工程掌控着构建入口，可以生成 autolink
+文件后直接 include：
+
+```sh
+bunx pocket-targets-sync --config pocket.host.config.ts --out .pocket-build/autolink
+# 一个配置里有多个宿主时用 --target <id>；不传 --out 时输出到 .pocket-build/autolink/<id>/
+```
+
+| 平台 | 生成的文件 | 接入方式 |
+| --- | --- | --- |
+| `esp-idf` | `autolink.cmake`、`sdkconfig.defaults`（板子 + 模块 + 模式）、`idf_component.yml`、`pocket_modules_gen.{h,c}` | 在工程 `CMakeLists.txt` 的 `project()` 之前 `include(autolink.cmake)`；`main` 组件使用 `POCKET_AUTOLINK_REQUIRES`、`POCKET_AUTOLINK_MODULES_C`、`POCKET_AUTOLINK_EMBED_FILES` |
+| `sifli` | `autolink_scons.py`、`proj.conf`、`pocket_modules_gen.{h,c}` | 在 `SConscript` 中 `exec(open('autolink_scons.py').read(), globals())`，再调用 `pocket_autolink(env, objs)` |
+| `cmake` | `autolink.cmake`、`pocket_modules_gen.{h,c}` | `include(autolink.cmake)`，再调用 `pocket_autolink_target(<target>)` |
+| `zephyr` | `autolink.cmake`、`prj.conf`、`pocket_modules_gen.{h,c}` | 在 `find_package(Zephyr)` 之前 `include(autolink.cmake)` |
+| `cargo` | `autolink_cargo.toml` | 把其中的 `[dependencies]` 与 `pocket-autolink` feature 合并进固件 crate |
+
+Bare 模式下的 ESP-IDF 工程还需要在 `project()` 之前 include
+`kits/esp-idf/components/m5_pocket_app/components.cmake`，使用板子的 `partitions.csv`，
+以板子的 `host/main.c` 为 `main.c` 模板，并在 `main/CMakeLists.txt` 中调用
+`m5_pocket_app(TARGET … NAME … HOST_CONFIG …)`。`pocket build` 生成的工程
+（`dist/runtime/idf-project/`）就是这些写法的可用参考。
+
+`core/` 会根据模块挂载点生成 `cmake`、`zephyr`、`cargo` 的 autolink 文件；
+**本仓库目前还没有板子目标使用这三种平台。**
+
+## 脱离 PocketJS 使用 BSP
+
+| 组件 | 板子 | 文档 |
+| --- | --- | --- |
+| `m5_bsp_tab5` | M5Stack Tab5 | [README](./targets/m5stack-tab5/bsp/m5_bsp_tab5/README.md) |
+| `m5_bsp_corep4x` | M5Stack CoreP4X | [README](./targets/m5stack-corep4x/bsp/m5_bsp_corep4x/README.md) |
+| `m5_bsp_stopwatch` | M5Stack StopWatch | [README](./targets/m5stack-stopwatch/bsp/m5_bsp_stopwatch/README.md) |
+| `m5_bsp_sticks3` | M5Stack StickS3 | [README](./targets/m5stack-sticks3/bsp/m5_bsp_sticks3/README.md) |
+| `m5_bsp_atoms3` | M5Stack AtomS3 / AtomS3R | [README](./targets/m5stack-atoms3/bsp/m5_bsp_atoms3/README.md) |
+
+把组件目录加入 `EXTRA_COMPONENT_DIRS` 并在 `REQUIRES` 中声明即可。这些 API 返回 ESP-IDF 句柄
+（`esp_lcd_panel_handle_t`、`esp_lcd_touch_handle_t`、`i2c_master_bus_handle_t` 等）。
+对于 SiFli MosaicoX，`@pocketjs/targets/sifli-sf32lb57-mosaicox/board` 在不导入 PocketJS 的前提下
+导出板级包、BSP 和外设驱动的路径，供独立的 SCons 构建使用。
+
+## 仓库结构
+
+```text
+core/                      模块模型、依赖图解析、C 分发器与 autolink 生成器
+kits/
+  esp-idf/                 ESP-IDF 适配器、AOT 工作区生成器、esptool 辅助
+    components/m5_pocket_app/   JS/AOT 应用宿主组件与设备桥
+    rust/                  m5_pocket_aot（AOT 宿主 crate）与 m5_pocket_aot_build
+    bridge.ts              JS 模式的 connectDevice()
+  sifli/                   SiFli SCons 适配器与 sftool 辅助
+targets/<board>/
+  index.ts                 原生模块 + 板子目标（createEspIdfBoardTarget / createSifliBoardTarget）
+  pocket.host.json         宿主契约：视口、刷新节奏、能力
+  bsp/                     板级支持（普通 ESP-IDF 组件，或 SiFli 板级包）
+  host/main.c              固件入口：硬件初始化、m5_pocket_app 配置、pocket_modules_* 调用
+  modules/                 可选外设模块
+  partitions.csv、sdkconfig.defaults / proj.conf
+tools/sync.ts              pocket-targets-sync 命令行
+examples/tab5-hello/       Tab5 最小触摸示例
+tests/                     bun test 测试
+```
+
+## 开发
+
+测试和类型检查需要把一份 PocketJS 源码链接为 `@pocketjs/framework`，CI 也是这样做的。
+
+```sh
+git clone https://github.com/pocket-nexus/pocket-targets.git
+git clone --depth 1 https://github.com/pocket-nexus/pocketjs.git
+(cd pocketjs && bun install --frozen-lockfile)
+
+cd pocket-targets
+mkdir -p node_modules/@pocketjs
+ln -sfn "$PWD/../pocketjs" node_modules/@pocketjs/framework
+ln -sfn "$PWD/../pocketjs/node_modules/solid-js" node_modules/solid-js
+ln -sfn "$PWD/../pocketjs/node_modules/@types" node_modules/@types
+ln -sfn "$PWD/../pocketjs/node_modules/typescript" node_modules/typescript
+
+bun test                                    # 模块依赖图、代码生成、工程生成、烧录参数解析
+../pocketjs/node_modules/.bin/tsc --noEmit  # 类型检查（tsc 在 PATH 中时可用 bun run typecheck）
+```
+
+测试会在临时目录中生成完整的 ESP-IDF 和 SiFli 工程，但不会运行 SDK。其中一个测试用本机 `cc`
+编译生成的 C 分发器，找不到 C 编译器时自动跳过。固件构建需要[环境要求](#环境要求)中的 SDK，
+并在真机上验证。
+
+发布新版本的方式是在 `main` 上提高 `package.json` 的 `version`：
+[`release.yml`](./.github/workflows/release.yml) 会运行测试，通过 Trusted Publishing 发布到 npm，
+并创建 GitHub Release。
+
+## 参与贡献
+
+欢迎贡献新板子的适配、外设模块和 SDK 套件。每块板子都是自包含的目录，贡献时不需要改动 `core/`
+或其他板子。
+
+**新增 ESP-IDF 板子**
+
+1. 创建 `targets/<vendor>-<board>/`，包含 `bsp/<component>/`（不引用 PocketJS 的普通 ESP-IDF 组件）、
+   `host/main.c`、`pocket.host.json`、`partitions.csv`、`sdkconfig.defaults` 和 `index.ts`。
+   同芯片的现有板子可以作为模板。
+2. 在 `index.ts` 中用 `defineNativeModule()` 声明 BSP，用 `createEspIdfBoardTarget()` 声明板子；
+   `supportedModes` 只列出板子内存放得下的模式。
+3. 在 `package.json`（`exports`）和 [`index.ts`](./index.ts) 中导出，并把目标加入
+   `tests/esp-idf-adapter.test.ts` 的目标列表。
+4. 编写 BSP 的 `README.md`：板子参数、API、带提交哈希的上游来源和许可证；保留上游的版权与 SPDX
+   行，许可证全文放在 `licenses/` 中。
+5. 在中英文 README 中加入这块板子，用 `examples/tab5-hello` 或你自己的应用完成构建和烧录，
+   并把命令与结果写进 Pull Request。
+
+**新增 SiFli 板子**：步骤相同，改为在 `boards/<board>/` 下放 SiFli 板级包，并提供
+`peripherals/SConscript`、`proj.conf`，使用 `createSifliBoardTarget()`；可参考
+[`targets/sifli-sf32lb57-mosaicox`](./targets/sifli-sf32lb57-mosaicox/)。
+
+**新增外设模块**：把组件放在 `targets/<board>/modules/` 下，依赖板子的 BSP 或宿主模块，并在板子的
+`index.ts` 中声明钩子和桥字段。
+
+提交 Pull Request 前请运行 `bun test` 和类型检查。PR 标题和提交信息使用 Conventional Commits
+（`feat(sticks3): …`、`fix(esp-idf): …`、`docs: …`）。编码 Agent 请阅读 [AGENTS.md](./AGENTS.md)，
+其中列出了本仓库的约束和检查项。
+
+## 许可证
+
+本仓库自行编写的代码以 [MIT 许可证](./LICENSE)发布。从 M5Stack、乐鑫（Espressif）、Bosch Sensortec、LovyanGFX、
+思澈（SiFli）等上游项目移植的文件保留原有的版权声明、SPDX 头和许可证（MIT、Apache-2.0、
+BSD-2-Clause、BSD-3-Clause）。每个 BSP 的 `README.md` 列出了其来源和许可证，
+[`THIRD_PARTY_NOTICES.txt`](./THIRD_PARTY_NOTICES.txt) 是总索引。包含 BSD 许可代码的固件需要在其文档中
+附带相应的版权声明。
+
+PocketJS 是 [Pocket Nexus](https://pocket.nexus) 旗下项目。

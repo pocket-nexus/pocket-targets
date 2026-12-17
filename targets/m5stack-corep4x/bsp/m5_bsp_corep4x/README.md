@@ -9,6 +9,15 @@ small driver APIs. Public headers are in `include/m5_corep4x/` (`bsp.h`,
 `imu.h`, `rtc.h`, `ethernet.h`, `audio.h`); every public symbol starts with
 `m5_corep4x_`. Target: `esp32p4`, ESP-IDF `>=6.0,<6.3`.
 
+## In @pocketjs/targets
+
+| Role | Where |
+| --- | --- |
+| Native module | `m5stackCoreP4XBsp` from `@pocketjs/targets/m5stack-corep4x` |
+| Host module | `m5stackCoreP4XHost` (`../../host/m5_target_corep4x`): keeps the display and touch handles for peripheral modules (`m5_target/corep4x.h`) and maps touch contacts to the upright picture |
+| Board target | `m5stackCoreP4X` (JS default, AOT): `../../host/main.c` presents through `pocket_display_esp_dpi` with two PSRAM frame buffers, half-turned, paced by the panel refresh, rendered by two PPA lanes |
+| Standalone use | Add this directory to `EXTRA_COMPONENT_DIRS` and `m5_bsp_corep4x` to `REQUIRES`; the registry dependencies in `idf_component.yml` are fetched by the IDF component manager |
+
 ## Source
 
 Repository `https://github.com/m5stack/M5CoreP4X-UserDemo`, commit
@@ -32,7 +41,7 @@ factory firmware vendors.
 | `src/audio.c` | `components/otool_esp_component/otool_audio/` (codec bring-up) and the audio power order of `main/main.cpp` | MIT |
 
 The files keep their copyright and `SPDX-License-Identifier` lines and are
-reformatted with the repository's clang-format. C++ sources were ported to C.
+reformatted with clang-format. C++ sources were ported to C.
 The LVGL port, ESP-Hosted Wi-Fi, the USB host and the CST3530 firmware
 updater (`esp_lcd_touch_cst3530_update`) are not taken. Chip drivers the
 factory takes from the ESP component registry are declared in
@@ -116,9 +125,11 @@ DIN GPIO5 from the ES7210 (TDM).
 - The RX8130CE keeps the factory's register encoding (month 0-based,
   weekday as a plain number, year - 2000), so a board keeps its time when it
   moves between the factory firmware and this one (`include/m5_corep4x/rtc.h`).
-- The CST3530 reports the coordinates of the upright picture minus one pixel
-  on each axis: the factory mirrors both axes in the driver and turns the
-  LVGL display 180 degrees. Programs subtract one (`programs/corep4x`).
+- The CST3530 reports coordinates in the orientation of the upright picture,
+  one pixel higher on each axis: the factory mirrors both axes in the driver
+  and turns the LVGL display 180 degrees. The CoreP4X target subtracts one
+  and clamps to the panel (`m5_target_corep4x_contacts` in
+  `../../host/m5_target_corep4x`).
 - The panel is mounted upside down; the factory turns its picture 180
-  degrees, the program presents the picture half-turned
+  degrees, the CoreP4X target presents the picture half-turned
   (`pocket_display_esp_dpi`, `half_turn`).
