@@ -9,7 +9,7 @@
 #include "esp_err.h"
 #include "m5_atoms3/button.h"
 #include "m5_atoms3/imu.h"
-#include "m5_pocket/bridge.h"
+#include "pocket_app/bridge.h"
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -46,12 +46,12 @@ typedef struct {
 // `irAddress`.
 esp_err_t atoms3_device_init(atoms3_device_t *device);
 
-// m5_pocket_app input callback: the M5Unified click/hold state machine on
+// pocket_app input callback: the M5Unified click/hold state machine on
 // GPIO41. A click is one frame of POCKET_BTN_CIRCLE, a hold (500 ms) one
 // frame of POCKET_BTN_CROSS.
 uint32_t atoms3_device_buttons(void *context);
-// m5_pocket_app before_frame hook: IMU samples, UART/USB bytes, Wi-Fi scan
+// pocket_app before_frame hook: IMU samples, UART/USB bytes, Wi-Fi scan
 // results.
 void atoms3_device_before_frame(void *context);
-// m5_pocket_app request handler.
-void atoms3_device_request(void *context, const m5_pocket_request *request);
+// pocket_app request handler.
+void atoms3_device_request(void *context, const pocket_app_request *request);

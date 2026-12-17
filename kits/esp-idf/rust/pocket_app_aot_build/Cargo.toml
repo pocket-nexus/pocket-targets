@@ -1,0 +1,15 @@
+[package]
+name = "pocket-app-aot-build"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "build.rs support for pocket_app AOT crates: the exported host profile"
+
+[lib]
+name = "pocket_app_aot_build"
+test = false
+bench = false
+
+[dependencies]
+pocket-profile-build = { path = "../../../third_party/pocketjs/engine/profile-build" }

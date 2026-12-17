@@ -68,7 +68,7 @@
 - **不改动板子本身就能加入外设和你自己的 C 代码。** 外设服务和产品插件都是 `PocketNativeModule`。
   模块声明 ESP-IDF 组件或 SCons 源文件、Kconfig 配置、组件仓库依赖、生命周期钩子（`init`、
   `beforeFrame`、`onRequest` 等）以及它写入的设备桥字段；`compose({ modules })` 会把这些全部接入固件。
-- **把硬件数据以类型化字段交给应用。** C 代码调用 `m5_pocket_bridge_set_number("batteryLevel", 87)`，
+- **把硬件数据以类型化字段交给应用。** C 代码调用 `pocket_bridge_set_number("batteryLevel", 87)`，
   应用读取 `device.batteryLevel`。JS 模式下由 `connectDevice()` 每帧投递；AOT 模式下由生成的
   Rust 宿主写入同样的字段。
 - **保留已有的原生工程。** `pocket-targets-sync` 生成自动链接文件（`autolink.cmake`、
@@ -102,7 +102,7 @@ flowchart TB
 | --- | --- | --- |
 | 模块模型 | [`core/`](./core/) | `defineNativeModule()`、按 `depends` 做拓扑排序、生成 `pocket_modules_gen.{h,c}`（C 钩子分发器），以及为 `esp-idf`、`sifli`、`cmake`、`zephyr`、`cargo` 生成 autolink 文件 |
 | SDK 套件 | [`kits/esp-idf/`](./kits/esp-idf/)、[`kits/sifli/`](./kits/sifli/) | 把板子描述转换成兼容 `defineHostTarget()` 的对象，提供 `.compose()` 与 `.syncAutolink()`；生成原生工程和 AOT Cargo 工作区，执行 SDK 构建，合并并烧录二进制 |
-| ESP-IDF 应用宿主 | [`kits/esp-idf/components/m5_pocket_app`](./kits/esp-idf/components/m5_pocket_app/) | 在板子的屏幕和输入上以 JS 或 AOT 模式运行应用的 ESP-IDF 组件，并提供设备桥 |
+| ESP-IDF 应用宿主 | [`kits/esp-idf/components/pocket_app`](./kits/esp-idf/components/pocket_app/) | 在板子的屏幕和输入上以 JS 或 AOT 模式运行应用的 ESP-IDF 组件，并提供设备桥 |
 | 板子 | [`targets/`](./targets/) | 每块板子一个目录：BSP、宿主 `main.c`、宿主契约、默认配置、可选外设模块、`index.ts` |
 
 板子目标本身就是一个 PocketJS host target（`kind: "pocket-host-target/1"`），并带有 `build`
@@ -278,13 +278,18 @@ export default defineHostConfig({
 | 钩子 | C 签名 | 调用时机 |
 | --- | --- | --- |
 | `init` | `void fn(void)` | 一次，在屏幕和输入初始化之后、应用启动之前 |
-| `onAppStart` | `void fn(m5_pocket_app *app)` | 一次，在 `m5_pocket_app_start` 成功之后 |
+| `onAppStart` | `void fn(pocket_app *app)` | 一次，在 `pocket_app_start` 成功之后 |
 | `onGuestReady` | `void fn(void *context, struct JSContext *js_ctx)` | JS 模式：QuickJS 上下文创建之后、bundle 执行之前 |
 | `beforeFrame` | `void fn(void *context)` | 每帧，在应用 tick 之前 |
 | `beforePresent` | `int32_t fn(void *context, pocket_runtime *runtime)` | JS 模式：每帧在运行时推进之后、present 之前；返回非零会跳过 present 并作为该帧状态 |
 | `afterFrame` | `void fn(void *context, int32_t status)` | 每帧，在 present 之后 |
-| `onRequest` | `void fn(void *context, const m5_pocket_request *request)` | 应用每发出一条请求字符串调用一次 |
+| `onRequest` | `void fn(void *context, const pocket_app_request *request)` | 应用每发出一条请求字符串调用一次 |
 | `buttons` | `uint32_t fn(void *context)` | 每帧；所有模块返回的 `POCKET_BTN_*` 掩码按位或 |
+
+`hooks.headers` 里的头文件负责声明这些函数，并自行 include 用到的类型
+（`pocket_app/app.h`、`pocket_app/bridge.h`、`pocket_runtime.h`）。生成的 `pocket_modules_gen.h`
+在所有平台上内容相同，只前向声明 `struct pocket_app`、`struct pocket_app_request` 和
+`struct pocket_runtime`。
 
 模块还可以贡献宿主能力（`capabilities`）、构建期 `.pak` 资源烘焙器（`assets`），以及其他构建系统的
 挂载点（`sifli`、`cmake`、`zephyr`、`cargo`）。完整定义见 [`core/module.ts`](./core/module.ts)。
@@ -294,12 +299,12 @@ export default defineHostConfig({
 设备桥把数值从原生代码传给应用，并把请求字符串从应用传回原生代码。
 
 ```c
-#include "m5_pocket/bridge.h"
+#include "pocket_app/bridge.h"
 
-m5_pocket_bridge_set_number("batteryLevel", 87);
-m5_pocket_bridge_set_bool("charging", true);
-m5_pocket_bridge_set_text("rs485Text", "OK");
-m5_pocket_bridge_post_event("powerKey", 1);   // 进入队列，只投递一次
+pocket_bridge_set_number("batteryLevel", 87);
+pocket_bridge_set_bool("charging", true);
+pocket_bridge_set_text("rs485Text", "OK");
+pocket_bridge_post_event("powerKey", 1);   // 进入队列，只投递一次
 ```
 
 - **JS 模式**：在 `mount()` 中调用 `@pocketjs/targets/bridge` 的 `connectDevice(host)`。
@@ -308,8 +313,8 @@ m5_pocket_bridge_post_event("powerKey", 1);   // 进入队列，只投递一次
 - **AOT 模式**：`main.tsx` 不会执行。适配器扫描 MicroTS 输出中的 `device_<field>_mut()` 访问器，
   生成写入每个已声明字段、执行每条事件绑定（`increment`、`add`、`set`、`push`）的 Rust 代码。
 
-槽位数量、事件队列深度、文本 / 数组长度上限都是 `m5_pocket_app` 的 Kconfig 选项
-（`CONFIG_M5_POCKET_BRIDGE_*`）。
+槽位数量、事件队列深度、文本 / 数组长度上限都是 `pocket_app` 的 Kconfig 选项
+（`CONFIG_POCKET_BRIDGE_*`）。
 
 ## 保留自己的原生工程（Bare 模式）
 
@@ -330,9 +335,9 @@ bunx pocket-targets-sync --config pocket.host.config.ts --out .pocket-build/auto
 | `cargo` | `autolink_cargo.toml` | 把其中的 `[dependencies]` 与 `pocket-autolink` feature 合并进固件 crate |
 
 Bare 模式下的 ESP-IDF 工程还需要在 `project()` 之前 include
-`kits/esp-idf/components/m5_pocket_app/components.cmake`，使用板子的 `partitions.csv`，
+`kits/esp-idf/components/pocket_app/components.cmake`，使用板子的 `partitions.csv`，
 以板子的 `host/main.c` 为 `main.c` 模板，并在 `main/CMakeLists.txt` 中调用
-`m5_pocket_app(TARGET … NAME … HOST_CONFIG …)`。`pocket build` 生成的工程
+`pocket_app(TARGET … NAME … HOST_CONFIG …)`。`pocket build` 生成的工程
 （`dist/runtime/idf-project/`）就是这些写法的可用参考。
 
 `core/` 会根据模块挂载点生成 `cmake`、`zephyr`、`cargo` 的 autolink 文件；
@@ -359,15 +364,15 @@ Bare 模式下的 ESP-IDF 工程还需要在 `project()` 之前 include
 core/                      模块模型、依赖图解析、C 分发器与 autolink 生成器
 kits/
   esp-idf/                 ESP-IDF 适配器、AOT 工作区生成器、esptool 辅助
-    components/m5_pocket_app/   JS/AOT 应用宿主组件与设备桥
-    rust/                  m5_pocket_aot（AOT 宿主 crate）与 m5_pocket_aot_build
+    components/pocket_app/ JS/AOT 应用宿主组件与设备桥
+    rust/                  pocket_app_aot（AOT 宿主 crate）与 pocket_app_aot_build
     bridge.ts              JS 模式的 connectDevice()
   sifli/                   SiFli SCons 适配器与 sftool 辅助
 targets/<board>/
   index.ts                 原生模块 + 板子目标（createEspIdfBoardTarget / createSifliBoardTarget）
   pocket.host.json         宿主契约：视口、刷新节奏、能力
   bsp/                     板级支持（普通 ESP-IDF 组件，或 SiFli 板级包）
-  host/main.c              固件入口：硬件初始化、m5_pocket_app 配置、pocket_modules_* 调用
+  host/main.c              固件入口：硬件初始化、pocket_app 配置、pocket_modules_* 调用
   modules/                 可选外设模块
   partitions.csv、sdkconfig.defaults / proj.conf
 tools/sync.ts              pocket-targets-sync 命令行

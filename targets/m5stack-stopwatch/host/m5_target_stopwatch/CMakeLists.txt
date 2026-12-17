@@ -4,6 +4,6 @@ idf_component_register(
     REQUIRES m5_bsp_stopwatch
     REQUIRED_IDF_TARGETS esp32s3
 )
-if(COMMAND m5_strict_warnings)
-    m5_strict_warnings(${COMPONENT_LIB})
+if(COMMAND pocket_strict_warnings)
+    pocket_strict_warnings(${COMPONENT_LIB})
 endif()

@@ -1,6 +1,6 @@
 export {
   createEspIdfBoardTarget,
-  m5PocketAppModule,
+  pocketAppModule,
   resolvePocketJsRoot,
   stageEspIdfProject,
   type ComposeEspIdfOptions,
@@ -24,4 +24,4 @@ export {
   type FlasherArgsJson,
   type ParsedFlashArgs,
 } from "./flash.ts";
-export { connectDevice, type DeviceHost, type M5Namespace } from "./bridge.ts";
+export { connectDevice, type DeviceHost, type DeviceNamespace } from "./bridge.ts";

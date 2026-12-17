@@ -14,9 +14,9 @@ export type NativePlatformKind = "esp-idf" | "sifli" | "cmake" | "zephyr" | "car
 export interface ModuleHooks {
   /** Headers to `#include` before invoking the hook symbols below. */
   readonly headers?: readonly string[];
-  /** Called once after board display/input bring-up and before `m5_pocket_app_start`. Signature: `void fn(void)`. */
+  /** Called once after board display/input bring-up and before `pocket_app_start`. Signature: `void fn(void)`. */
   readonly init?: string;
-  /** Called once right after `m5_pocket_app_start` succeeds. Signature: `void fn(m5_pocket_app *app)`. */
+  /** Called once right after `pocket_app_start` succeeds. Signature: `void fn(pocket_app *app)`. */
   readonly onAppStart?: string;
   /** JS mode: called after QuickJS context creation and before guest evaluation. Signature: `void fn(void *context, struct JSContext *js_ctx)`. */
   readonly onGuestReady?: string;
@@ -26,7 +26,7 @@ export interface ModuleHooks {
   readonly beforePresent?: string;
   /** Called once per frame after presentation. Signature: `void fn(void *context, int32_t status)`. */
   readonly afterFrame?: string;
-  /** Called for each queued app request string. Signature: `void fn(void *context, const m5_pocket_request *request)`. */
+  /** Called for each queued app request string. Signature: `void fn(void *context, const pocket_app_request *request)`. */
   readonly onRequest?: string;
   /** Polls held `POCKET_BTN_*` bits; results across modules are bitwise-OR'd. Signature: `uint32_t fn(void *context)`. */
   readonly buttons?: string;
@@ -44,7 +44,7 @@ export type BridgeFieldKind =
 
 /** Declarative event mapping for auto-generated AOT `DeviceApp::event` glue. */
 export interface BridgeEventBinding {
-  /** Bridge event name emitted via `m5_pocket_bridge_post_event(name, value)`. */
+  /** Bridge event name emitted via `pocket_bridge_post_event(name, value)`. */
   readonly event: string;
   /** Target `device.ts` field name (`device_<field>_mut()`). */
   readonly field: string;

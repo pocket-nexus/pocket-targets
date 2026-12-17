@@ -2,12 +2,12 @@ export * from "./core/index.ts";
 export {
   connectDevice,
   createEspIdfBoardTarget,
-  m5PocketAppModule,
+  pocketAppModule,
   type ComposeEspIdfOptions,
   type DeviceHost,
   type EspIdfBoardSpec,
   type EspIdfChip,
-  type M5Namespace,
+  type DeviceNamespace,
 } from "./kits/esp-idf/index.ts";
 export {
   m5stackTab5,
