@@ -5,7 +5,7 @@
 **让 [PocketJS](https://github.com/pocket-nexus/pocketjs) 应用跑在真实的开发板上。**
 `@pocketjs/targets` 打包了从 PocketJS 应用到可烧录固件之间的全部环节：板级支持包（BSP）、
 以 **JS（QuickJS）** 或 **AOT（MicroTS → Rust）** 模式运行应用的固件宿主、可选的外设模块，
-以及驱动厂商 SDK（`idf.py`、`scons`）和烧录工具（`esptool`、`sftool`）的适配器。
+以及驱动厂商 SDK（`idf.py`、`scons`）和烧录工具（`esptool`、`sftool`、`upgcmd`）的适配器。
 
 在 `pocket.host.config.ts` 里导入一个板子目标，`pocket build --deploy` 就会生成原生工程、
 调用厂商 SDK 编译并烧录到板子上。你的仓库只保留 UI 代码，以及确有需要时自己的原生插件：
@@ -26,6 +26,7 @@
 | [M5Stack StickS3 (K150)](./targets/m5stack-sticks3/) | ESP32-S3 + 8 MB PSRAM | 1.14" 135×240 IPS | 正面与侧面按键（需外设模块） | ✅ 默认 | ✅ | ESP-IDF |
 | [M5Stack AtomS3 / AtomS3R](./targets/m5stack-atoms3/) | ESP32-S3，不使用 PSRAM | 0.85" 128×128 IPS | 屏幕按键（需外设模块） | — | ✅ 仅 AOT | ESP-IDF |
 | [SiFli SF32LB57 MosaicoX](./targets/sifli-sf32lb57-mosaicox/) | SF32LB57 | 480×480 AMOLED，EPIC GPU | 触摸、KEY1 | ✅ 仅 JS | — | SiFli SDK（SCons） |
+| [ArtInChip D125CxR-DEMO-V1.0](./targets/aic-d125-demo132/) | D125EDS | 7" 1024×600 MIPI-DSI（`ek79007ad`），按 2× 绘制为 512×300，GE2D GPU | 5 点触摸（GT911） | ✅ 仅 JS | — | Luban-Lite（SCons） |
 
 **同一个 AtomS3 固件可同时运行在 AtomS3 和 AtomS3R 上**：BSP 在启动时从 eFuse 读取芯片封装，
 据此选择对应板子的引脚和芯片。AtomS3 目标只支持 AOT，因为 QuickJS guest 放不进内部 RAM。
@@ -41,11 +42,12 @@
 | StickS3 | `@pocketjs/targets/m5stack-sticks3` | `m5stackStickS3` | `m5-sticks3` | 135×240 | `m5stackStickS3Peripherals` |
 | AtomS3 / AtomS3R | `@pocketjs/targets/m5stack-atoms3` | `m5stackAtomS3` | `m5stack-atoms3` | 128×128 | `m5stackAtomS3Peripherals` |
 | MosaicoX | `@pocketjs/targets/sifli-sf32lb57-mosaicox` | `sifliSf32lb57MosaicoX` | `sifli-sf32lb57-mosaicox` | 480×480 | — |
+| D125CxR-DEMO-V1.0 | `@pocketjs/targets/aic-d125-demo132` | `aicD125Demo132` | `aic-d125-demo132` | 512×300，密度 2 | — |
 
 每块 M5Stack 板子还把自己的 BSP 导出为原生模块（`m5stackTab5Bsp`、`m5stackStickS3Bsp` 等）；
 外设代码需要屏幕或触摸句柄的板子，还会导出宿主模块（`m5stackTab5Host`、`m5stackStopwatchHost`、
 `m5stackCoreP4XHost`）。你自己的模块在 `depends` 中声明其中之一即可。MosaicoX 的板级模块导出为
-`sifliSf32lb57MosaicoXBoard`。
+`sifliSf32lb57MosaicoXBoard`；D125CxR-DEMO-V1.0 的 BSP 模块导出为 `aicD125Demo132Bsp`。
 
 | 可选模块 | 写入设备桥（device bridge）的内容 |
 | --- | --- |
@@ -86,10 +88,10 @@ flowchart TB
   subgraph pkg["@pocketjs/targets"]
     target["targets/#lt;board#gt;<br/>BSP · 宿主 main.c · pocket.host.json<br/>分区表 · sdkconfig / proj.conf"]
     core["core/<br/>模块依赖图 · 钩子分发器 · autolink 生成器"]
-    kit["kits/esp-idf · kits/sifli<br/>工程生成 · AOT 工作区 · 烧录"]
+    kit["kits/esp-idf · kits/sifli · kits/aic<br/>工程生成 · AOT 工作区 · 烧录"]
   end
   cli["pocket build / pocket build --deploy<br/>（@pocketjs/cli）"]
-  sdk["厂商 SDK 与烧录工具<br/>idf.py + esptool · scons + sftool"]
+  sdk["厂商 SDK 与烧录工具<br/>idf.py + esptool · scons + sftool · scons + upgcmd"]
   fw["板子上的 #lt;output#gt;.bin"]
 
   app --> cli
@@ -101,7 +103,7 @@ flowchart TB
 | 层 | 目录 | 职责 |
 | --- | --- | --- |
 | 模块模型 | [`core/`](./core/) | `defineNativeModule()`、按 `depends` 做拓扑排序、生成 `pocket_modules_gen.{h,c}`（C 钩子分发器），以及为 `esp-idf`、`sifli`、`cmake`、`zephyr`、`cargo` 生成 autolink 文件 |
-| SDK 套件 | [`kits/esp-idf/`](./kits/esp-idf/)、[`kits/sifli/`](./kits/sifli/) | 把板子描述转换成兼容 `defineHostTarget()` 的对象，提供 `.compose()` 与 `.syncAutolink()`；生成原生工程和 AOT Cargo 工作区，执行 SDK 构建，合并并烧录二进制 |
+| SDK 套件 | [`kits/esp-idf/`](./kits/esp-idf/)、[`kits/sifli/`](./kits/sifli/)、[`kits/aic/`](./kits/aic/) | 把板子描述转换成兼容 `defineHostTarget()` 的对象，提供 `.compose()` 与 `.syncAutolink()`；生成原生工程和 AOT Cargo 工作区，执行 SDK 构建，合并并烧录二进制 |
 | ESP-IDF 应用宿主 | [`kits/esp-idf/components/pocket_app`](./kits/esp-idf/components/pocket_app/) | 在板子的屏幕和输入上以 JS 或 AOT 模式运行应用的 ESP-IDF 组件，并提供设备桥 |
 | 板子 | [`targets/`](./targets/) | 每块板子一个目录：BSP、宿主 `main.c`、宿主契约、默认配置、可选外设模块、`index.ts` |
 
@@ -122,6 +124,7 @@ flowchart TB
 | ESP32-S3 板子 | 乐鑫 Xtensa Rust 工具链 `esp`，用 [`espup`](https://github.com/esp-rs/espup) 安装 |
 | ESP32-P4 板子 | PocketJS `rust-toolchain.toml` 固定的 Rust 工具链，并安装 `riscv32imafc-unknown-none-elf` target |
 | SiFli 板子 | [SiFli SDK](https://github.com/OpenSiFli/SiFli-SDK)（设置 `SIFLI_SDK`，或已 source 其 `export.sh`）、`scons`、Rust target `thumbv8m.main-none-eabihf`、[`sftool`](https://github.com/OpenSiFli/sftool) |
+| ArtInChip D125 板子 | ArtInChip Luban-Lite 1.3.3（设置 `LUBAN_LITE_ROOT`，或安装在 `~/luban-lite`）、`scons`、Rust target `riscv32imafc-unknown-none-elf`、`upgcmd`（位于 `$LUBAN_LITE_ROOT/tools/scripts/upgcmd`） |
 
 两种模式都需要 Rust：JS 构建会从源码编译 PocketJS 运行时静态库，AOT 构建还会编译应用库。
 当 `idf.py` 或 `scons` 不在 `PATH` 中时，构建适配器会自行 source `$IDF_PATH/export.sh`
@@ -171,18 +174,18 @@ pocket build --deploy -- --port /dev/cu.usbmodem101  # 构建后通过 USB 烧�
 
 `pocket build` 默认输出到配置文件旁的 `dist/runtime/`，可用 `--out` 指定其他目录。
 生成的原生工程保留在该目录下便于排查：ESP-IDF 为 `idf-project/`、`idf-build/`，AOT 模式还有
-`aot-workspace/`；SiFli 为 `sifli-project/`。`sdkconfig.defaults` 或 `proj.conf` 发生变化时，
+`aot-workspace/`；SiFli 为 `sifli-project/`；ArtInChip Luban-Lite 为 `aic-app/`。`sdkconfig.defaults`、`proj.conf` 或 `defconfig` 发生变化时，
 下一次构建会清除旧配置并重新配置。
 
 `--` 之后的参数传给烧录工具：
 
-| ESP-IDF（`esptool`） | SiFli（`sftool`） |
-| --- | --- |
-| `--port <dev>` / `-p`（默认 `$ESPPORT`，否则由 esptool 自动探测） | `--port <dev>` / `-p`（必填；默认 `$SIFLI_PORT` 或 `$SFTOOL_PORT`） |
-| `--baud <rate>` / `-b`（默认 460800） | `--baud <rate>` / `-b`（默认 1000000） |
-| `--merged`：把合并镜像写到 `0x0`（会擦除 NVS） | `--with-bootloader`：同时烧录 bootloader |
-| `--esptool <cmd>`（或 `$POCKET_ESPTOOL`） | `--sftool <cmd>`（或 `$POCKET_SFTOOL`） |
-| `--dry-run`：只打印命令 | `--dry-run`：只打印命令 |
+| ESP-IDF（`esptool`） | SiFli（`sftool`） | ArtInChip（`upgcmd`） |
+| --- | --- | --- |
+| `--port <dev>` / `-p`（默认 `$ESPPORT`，否则由 esptool 自动探测） | `--port <dev>` / `-p`（必填；默认 `$SIFLI_PORT` 或 `$SFTOOL_PORT`） | `--port <dev>` / `-p`（可选 UART0，用于触发 `aicupg`；默认 `$AIC_PORT`） |
+| `--baud <rate>` / `-b`（默认 460800） | `--baud <rate>` / `-b`（默认 1000000） | `--baud <rate>` / `-b`（默认 115200） |
+| `--merged`：把合并镜像写到 `0x0`（会擦除 NVS） | `--with-bootloader`：同时烧录 bootloader | `--no-trigger`：跳过 UART0 `aicupg` 触发；`--no-reset`：跳过复位 |
+| `--esptool <cmd>`（或 `$POCKET_ESPTOOL`） | `--sftool <cmd>`（或 `$POCKET_SFTOOL`） | `--upgcmd <cmd>`（或 `$POCKET_AIC_UPGCMD`） |
+| `--dry-run`：只打印命令 | `--dry-run`：只打印命令 | `--dry-run`：只打印命令 |
 
 不加 `--merged` 时，ESP-IDF 烧录按 `flasher_args.json` 把每个分段写到各自偏移，NVS 数据保持不变。
 
@@ -370,8 +373,9 @@ kits/
     rust/                  pocket_app_aot（AOT 宿主 crate）与 pocket_app_aot_build
     bridge.ts              JS 模式的 connectDevice()
   sifli/                   SiFli SCons 适配器与 sftool 辅助
+  aic/                     ArtInChip Luban-Lite SCons 适配器与 upgcmd 辅助
 targets/<board>/
-  index.ts                 原生模块 + 板子目标（createEspIdfBoardTarget / createSifliBoardTarget）
+  index.ts                 原生模块 + 板子目标（createEspIdfBoardTarget / createSifliBoardTarget / createAicBoardTarget）
   pocket.host.json         宿主契约：视口、刷新节奏、能力
   bsp/                     板级支持（普通 ESP-IDF 组件，或 SiFli 板级包）
   host/main.c              固件入口：硬件初始化、pocket_app 配置、pocket_modules_* 调用

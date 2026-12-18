@@ -8,6 +8,7 @@ export {
   isNativeModule,
   resolveModulePath,
   resolveModules,
+  type AicModuleSpec,
   type BridgeEventBinding,
   type BridgeFieldKind,
   type CargoModuleSpec,

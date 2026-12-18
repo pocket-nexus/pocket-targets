@@ -8,7 +8,7 @@ import { isAbsolute, resolve } from "node:path";
 
 export const POCKET_NATIVE_MODULE_KIND = "pocket-native-module/1" as const;
 
-export type NativePlatformKind = "esp-idf" | "sifli" | "cmake" | "zephyr" | "cargo";
+export type NativePlatformKind = "esp-idf" | "sifli" | "aic" | "cmake" | "zephyr" | "cargo";
 
 /** Lifecycle hooks a native module contributes to the composed firmware host. */
 export interface ModuleHooks {
@@ -106,6 +106,24 @@ export interface SifliModuleSpec {
   readonly env?: Readonly<Record<string, string>>;
 }
 
+/** ArtInChip Luban-Lite (RT-Thread) SDK integration points (SCons + Kconfig + defconfig). */
+export interface AicModuleSpec {
+  /** Directories containing a `SConscript` file (relative to `root` or absolute). */
+  readonly sconscripts?: readonly string[];
+  /** Individual C/assembly source files compiled into the Luban-Lite application. */
+  readonly sources?: readonly string[];
+  /** Extra C/C++ include directories (relative to `root` or absolute). */
+  readonly includeDirs?: readonly string[];
+  /** Extra C compiler flags appended when building module sources. */
+  readonly ccflags?: readonly string[];
+  /** Kconfig files to source from the application Kconfig. */
+  readonly kconfig?: readonly string[];
+  /** Defconfig files or inline `CONFIG_...` / `# CONFIG_... is not set` lines. */
+  readonly defconfig?: readonly string[];
+  /** Extra environment variables passed to `scons`. */
+  readonly env?: Readonly<Record<string, string>>;
+}
+
 /** Generic CMake integration points (HPM SDK, Pico SDK, Linux, handhelds). */
 export interface CmakeModuleSpec {
   /** CMake subdirectories added via `add_subdirectory`. */
@@ -172,6 +190,7 @@ export interface NativeModuleInput {
   readonly bridge?: ModuleBridgeSpec;
   readonly espIdf?: EspIdfModuleSpec;
   readonly sifli?: SifliModuleSpec;
+  readonly aic?: AicModuleSpec;
   readonly cmake?: CmakeModuleSpec;
   readonly zephyr?: ZephyrModuleSpec;
   readonly cargo?: CargoModuleSpec;
@@ -396,11 +415,11 @@ export function collectAssets(
 /** Collect merged build-time environment variables from composed modules. */
 export function collectModuleEnv(
   modules: readonly PocketNativeModule[],
-  platform: "esp-idf" | "sifli",
+  platform: "esp-idf" | "sifli" | "aic",
 ): Record<string, string> {
   const env: Record<string, string> = {};
   for (const mod of modules) {
-    const spec = platform === "esp-idf" ? mod.espIdf : mod.sifli;
+    const spec = platform === "esp-idf" ? mod.espIdf : platform === "sifli" ? mod.sifli : mod.aic;
     if (spec?.env) {
       Object.assign(env, spec.env);
     }

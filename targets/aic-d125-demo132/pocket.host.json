@@ -1,0 +1,25 @@
+{
+  "format": "pocket-host/2",
+  "id": "aic-d125-demo132",
+  "platform": "aic-luban-lite",
+  "form": "embedded",
+  "cadences": [60],
+  "display": {
+    "logicalViewports": [[512, 300]],
+    "presentations": ["native"],
+    "rasterDensity": 2,
+    "animation": "composited"
+  },
+  "panel": {
+    "primary": [1024, 600]
+  },
+  "capabilities": ["input.touch", "text.glyphs.baked"],
+  "input": {
+    "touchContacts": 5,
+    "coordinateBits": 10
+  },
+  "bytecode": {
+    "engine": "embedded-quickjs-ng-0.16.2",
+    "source": "drop"
+  }
+}

@@ -10,7 +10,7 @@ contributors follow the same rules; [README.md](./README.md) is the overview.
 board. It ships board support packages (BSPs), the ESP-IDF app host
 (`pocket_app`, JS or AOT mode), optional peripheral modules, and SDK
 adapters that stage a native project, run `idf.py` / `scons` and flash with
-`esptool` / `sftool`. Each board export is a PocketJS host target
+`esptool` / `sftool` / `upgcmd`. Each board export is a PocketJS host target
 (`kind: "pocket-host-target/1"`) with a `build` recipe, so the `pocket` CLI
 builds it like a built-in host.
 
@@ -28,6 +28,7 @@ dependency.
 | `@pocketjs/targets/m5stack-sticks3` | `m5stackStickS3` | **`m5-sticks3`** | ESP32-S3 | js, aot | `m5stackStickS3Peripherals` |
 | `@pocketjs/targets/m5stack-atoms3` | `m5stackAtomS3` | `m5stack-atoms3` | ESP32-S3 | aot only | `m5stackAtomS3Peripherals` |
 | `@pocketjs/targets/sifli-sf32lb57-mosaicox` | `sifliSf32lb57MosaicoX` | `sifli-sf32lb57-mosaicox` | SF32LB57 | js only (no `mode` option) | — |
+| `@pocketjs/targets/aic-d125-demo132` | `aicD125Demo132` | `aic-d125-demo132` | D125EDS | js only (no `mode` option) | — |
 
 The StickS3 host ID is `m5-sticks3`, not `m5stack-sticks3`; use it for
 `--target` and `pocket-targets-sync --target`. Viewports and capabilities are
@@ -78,8 +79,9 @@ pocket build --deploy -- --dry-run             # print the flash command without
   AOT-only; `compose({ mode: "js" })` throws on it.
 - **Flash arguments go after `--`.** ESP-IDF accepts `--port/-p`, `--baud/-b`,
   `--merged`, `--esptool`, `--dry-run`; SiFli accepts `--port/-p` (required),
-  `--baud/-b`, `--with-bootloader`, `--sftool`, `--dry-run`. Any other
-  argument is an error. `--merged` writes the whole image at `0x0` and erases
+  `--baud/-b`, `--with-bootloader`, `--sftool`, `--dry-run`; ArtInChip
+  Luban-Lite accepts `--port/-p`, `--baud/-b`, `--upgcmd`, `--no-trigger`,
+  `--no-reset`, `--dry-run`. Any other argument is an error. `--merged` writes the whole image at `0x0` and erases
   NVS; do not add it unless the user asks for a full erase-and-write.
 - **Do not edit staged output** (`dist/runtime/idf-project/`,
   `aot-workspace/`, `sifli-project/`, `autolink/`). Every build regenerates it.
@@ -166,6 +168,7 @@ build is expected.
 | ESP-IDF app host C code, Kconfig, `pocket_app()` CMake | `kits/esp-idf/components/pocket_app/` |
 | AOT host crate (Rust) | `kits/esp-idf/rust/pocket_app_aot*/` |
 | SiFli staging, SCons, sftool | `kits/sifli/adapter.ts`, `flash.ts` |
+| ArtInChip Luban-Lite staging, SCons, upgcmd | `kits/aic/adapter.ts`, `flash.ts` |
 | One board's drivers, pins, bring-up | `targets/<board>/bsp/`, `targets/<board>/host/` |
 | One board's peripheral bridge | `targets/<board>/modules/` and its declaration in `targets/<board>/index.ts` |
 | Public exports | `package.json` `exports` and root `index.ts` |

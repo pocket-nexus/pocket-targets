@@ -46,3 +46,19 @@ export {
   sifliSf32lb57MosaicoX,
   sifliSf32lb57MosaicoXBoard,
 } from "./targets/sifli-sf32lb57-mosaicox/index.ts";
+export {
+  createAicBoardTarget,
+  deployAicBuild,
+  parseAicFlashArgs,
+  resolveLubanLiteRoot,
+  resolveUpgcmdCommand,
+  stageAicApp,
+  type AicBoardSpec,
+  type ComposeAicOptions,
+  type ParsedAicFlashArgs,
+  type StagedAicApp,
+} from "./kits/aic/index.ts";
+export {
+  aicD125Demo132,
+  aicD125Demo132Bsp,
+} from "./targets/aic-d125-demo132/index.ts";
