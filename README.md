@@ -7,7 +7,7 @@ real board.** `@pocketjs/targets` packages everything between a PocketJS app
 and a flashable firmware image: board support packages (BSPs), the firmware
 host that runs the app in **JS (QuickJS)** or **AOT (MicroTS → Rust)** mode,
 optional peripheral modules, and adapters that drive the vendor SDK
-(`idf.py`, `scons`) and flasher (`esptool`, `sftool`).
+(`idf.py`, `scons`) and flasher (`esptool`, `sftool`, `upgcmd`).
 
 You import a board target into `pocket.host.config.ts`; `pocket build --deploy`
 generates the native project, compiles it with the vendor SDK and flashes the
@@ -30,6 +30,7 @@ AOT crate.
 | [M5Stack StickS3 (K150)](./targets/m5stack-sticks3/) | ESP32-S3 + 8 MB PSRAM | 1.14" 135×240 IPS | Front and side keys (with peripherals module) | ✅ default | ✅ | ESP-IDF |
 | [M5Stack AtomS3 / AtomS3R](./targets/m5stack-atoms3/) | ESP32-S3, PSRAM unused | 0.85" 128×128 IPS | Screen button (with peripherals module) | — | ✅ only | ESP-IDF |
 | [SiFli SF32LB57 MosaicoX](./targets/sifli-sf32lb57-mosaicox/) | SF32LB57 | 480×480 AMOLED, EPIC GPU | Touch, KEY1 | ✅ only | — | SiFli SDK (SCons) |
+| [ArtInChip D125CxR-DEMO-V1.0](./targets/aic-d125-demo132/) | D125EDS | 7" 1024×600 MIPI-DSI (`ek79007ad`), drawn as 512×300 at 2×, GE2D GPU | 5-point touch (GT911) | ✅ only | — | Luban-Lite (SCons) |
 
 **One AtomS3 image runs on both the AtomS3 and the AtomS3R**: the BSP reads the
 chip package from eFuse at boot and selects that board's pins and chips. The
@@ -47,13 +48,15 @@ RAM.
 | StickS3 | `@pocketjs/targets/m5stack-sticks3` | `m5stackStickS3` | `m5-sticks3` | 135×240 | `m5stackStickS3Peripherals` |
 | AtomS3 / AtomS3R | `@pocketjs/targets/m5stack-atoms3` | `m5stackAtomS3` | `m5stack-atoms3` | 128×128 | `m5stackAtomS3Peripherals` |
 | MosaicoX | `@pocketjs/targets/sifli-sf32lb57-mosaicox` | `sifliSf32lb57MosaicoX` | `sifli-sf32lb57-mosaicox` | 480×480 | — |
+| D125CxR-DEMO-V1.0 | `@pocketjs/targets/aic-d125-demo132` | `aicD125Demo132` | `aic-d125-demo132` | 512×300, density 2 | — |
 
 Each M5Stack board also exports its BSP as a native module
 (`m5stackTab5Bsp`, `m5stackStickS3Bsp`, …) and, on the boards whose
 peripheral code needs the display or touch handles, a host module
 (`m5stackTab5Host`, `m5stackStopwatchHost`, `m5stackCoreP4XHost`). Your own
 modules list one of them in `depends`. The MosaicoX exports its board module
-as `sifliSf32lb57MosaicoXBoard`.
+as `sifliSf32lb57MosaicoXBoard`, and the D125CxR-DEMO-V1.0 exports its BSP
+module as `aicD125Demo132Bsp`.
 
 | Optional module | What it puts on the device bridge |
 | --- | --- |
@@ -101,10 +104,10 @@ flowchart TB
   subgraph pkg["@pocketjs/targets"]
     target["targets/#lt;board#gt;<br/>BSP · host main.c · pocket.host.json<br/>partitions · sdkconfig / proj.conf"]
     core["core/<br/>module DAG · hook dispatcher · autolink generators"]
-    kit["kits/esp-idf · kits/sifli<br/>project staging · AOT workspace · flashing"]
+    kit["kits/esp-idf · kits/sifli · kits/aic<br/>project staging · AOT workspace · flashing"]
   end
   cli["pocket build / pocket build --deploy<br/>(@pocketjs/cli)"]
-  sdk["Vendor SDK and flasher<br/>idf.py + esptool · scons + sftool"]
+  sdk["Vendor SDK and flasher<br/>idf.py + esptool · scons + sftool · scons + upgcmd"]
   fw["#lt;output#gt;.bin on the board"]
 
   app --> cli
@@ -116,7 +119,7 @@ flowchart TB
 | Layer | Directory | Responsibility |
 | --- | --- | --- |
 | Module model | [`core/`](./core/) | `defineNativeModule()`, topological resolution of `depends`, generation of `pocket_modules_gen.{h,c}` (the C hook dispatcher) and of autolink files for `esp-idf`, `sifli`, `cmake`, `zephyr` and `cargo` |
-| SDK kits | [`kits/esp-idf/`](./kits/esp-idf/), [`kits/sifli/`](./kits/sifli/) | Turn a board spec into a `defineHostTarget()`-compatible object with `.compose()` and `.syncAutolink()`; stage the native project, generate the AOT Cargo workspace, run the SDK build, merge and flash binaries |
+| SDK kits | [`kits/esp-idf/`](./kits/esp-idf/), [`kits/sifli/`](./kits/sifli/), [`kits/aic/`](./kits/aic/) | Turn a board spec into a `defineHostTarget()`-compatible object with `.compose()` and `.syncAutolink()`; stage the native project, generate the AOT Cargo workspace, run the SDK build, merge and flash binaries |
 | ESP-IDF app host | [`kits/esp-idf/components/pocket_app`](./kits/esp-idf/components/pocket_app/) | ESP-IDF component that runs the app in JS or AOT mode on the board's display and inputs, plus the device bridge |
 | Boards | [`targets/`](./targets/) | One directory per board: BSP, host `main.c`, host contract, defaults, optional peripheral modules, `index.ts` |
 
@@ -138,6 +141,7 @@ the adapter derives a new host contract that includes them.
 | ESP32-S3 boards | Espressif's Xtensa Rust toolchain `esp`, installed with [`espup`](https://github.com/esp-rs/espup) |
 | ESP32-P4 boards | The Rust toolchain pinned by PocketJS's `rust-toolchain.toml`, with the `riscv32imafc-unknown-none-elf` target |
 | SiFli boards | [SiFli SDK](https://github.com/OpenSiFli/SiFli-SDK) (`SIFLI_SDK` set, or its `export.sh` sourced), `scons`, Rust target `thumbv8m.main-none-eabihf`, [`sftool`](https://github.com/OpenSiFli/sftool) |
+| ArtInChip D125 boards | ArtInChip Luban-Lite 1.3.3 (`LUBAN_LITE_ROOT` set, or installed at `~/luban-lite`), `scons`, Rust target `riscv32imafc-unknown-none-elf`, `upgcmd` (ships in `$LUBAN_LITE_ROOT/tools/scripts/upgcmd`) |
 
 Rust is needed in both modes: JS builds compile the PocketJS runtime archive
 from source, AOT builds also compile the app library. The build adapters
@@ -191,18 +195,18 @@ pocket build --deploy -- --port /dev/cu.usbmodem101  # build, then flash over US
 `pocket build` writes to `dist/runtime/` beside the config unless `--out`
 names another directory. The staged native project stays there for
 inspection: `idf-project/`, `idf-build/` and, in AOT mode, `aot-workspace/`
-(ESP-IDF); `sifli-project/` (SiFli). A changed `sdkconfig.defaults` or
-`proj.conf` triggers a clean reconfigure on the next build.
+(ESP-IDF); `sifli-project/` (SiFli); `aic-app/` (ArtInChip Luban-Lite). A changed `sdkconfig.defaults`,
+`proj.conf`, or `defconfig` triggers a clean reconfigure on the next build.
 
 Arguments after `--` go to the flasher:
 
-| ESP-IDF (`esptool`) | SiFli (`sftool`) |
-| --- | --- |
-| `--port <dev>` / `-p` (default `$ESPPORT`, or esptool auto-detect) | `--port <dev>` / `-p` (required; default `$SIFLI_PORT` or `$SFTOOL_PORT`) |
-| `--baud <rate>` / `-b` (default 460800) | `--baud <rate>` / `-b` (default 1000000) |
-| `--merged`: write the merged image at `0x0` (erases NVS) | `--with-bootloader`: also flash the bootloader |
-| `--esptool <cmd>` (or `$POCKET_ESPTOOL`) | `--sftool <cmd>` (or `$POCKET_SFTOOL`) |
-| `--dry-run`: print the command only | `--dry-run`: print the command only |
+| ESP-IDF (`esptool`) | SiFli (`sftool`) | ArtInChip (`upgcmd`) |
+| --- | --- | --- |
+| `--port <dev>` / `-p` (default `$ESPPORT`, or esptool auto-detect) | `--port <dev>` / `-p` (required; default `$SIFLI_PORT` or `$SFTOOL_PORT`) | `--port <dev>` / `-p` (optional UART0 for `aicupg`; default `$AIC_PORT`) |
+| `--baud <rate>` / `-b` (default 460800) | `--baud <rate>` / `-b` (default 1000000) | `--baud <rate>` / `-b` (default 115200) |
+| `--merged`: write the merged image at `0x0` (erases NVS) | `--with-bootloader`: also flash the bootloader | `--no-trigger`: skip UART0 `aicupg` trigger; `--no-reset`: skip reset |
+| `--esptool <cmd>` (or `$POCKET_ESPTOOL`) | `--sftool <cmd>` (or `$POCKET_SFTOOL`) | `--upgcmd <cmd>` (or `$POCKET_AIC_UPGCMD`) |
+| `--dry-run`: print the command only | `--dry-run`: print the command only | `--dry-run`: print the command only |
 
 Without `--merged`, the ESP-IDF deploy writes each segment from
 `flasher_args.json` at its own offset and leaves NVS data in place.
@@ -404,8 +408,9 @@ kits/
     rust/                  pocket_app_aot (AOT host crate) and pocket_app_aot_build
     bridge.ts              connectDevice() for JS mode
   sifli/                   SiFli SCons adapter and sftool helpers
+  aic/                     ArtInChip Luban-Lite SCons adapter and upgcmd helpers
 targets/<board>/
-  index.ts                 native modules + board target (createEspIdfBoardTarget / createSifliBoardTarget)
+  index.ts                 native modules + board target (createEspIdfBoardTarget / createSifliBoardTarget / createAicBoardTarget)
   pocket.host.json         host contract: viewport, cadences, capabilities
   bsp/                     board support (plain ESP-IDF component, or SiFli board package)
   host/main.c              firmware entry: bring-up, pocket_app config, pocket_modules_* calls

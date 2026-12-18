@@ -73,3 +73,10 @@ SiFli SDK are Apache-2.0.
 
 SPDX-FileCopyrightText: 2019-2022 SiFli Technologies(Nanjing) Co., Ltd
 SPDX-FileCopyrightText: 2026 SiFli Technologies(Nanjing) Co., Ltd
+
+targets/aic-d125-demo132/defconfig
+----------------------------------
+Derived from ArtInChip Luban-Lite 1.3.3 (commit 8e0607f7,
+target/configs/d12p_demo132-nor_rt-thread_helloworld_defconfig), Apache-2.0.
+
+SPDX-FileCopyrightText: 2022-2026 ArtInChip Technology Co., Ltd
