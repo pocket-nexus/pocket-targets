@@ -307,14 +307,18 @@ export default defineHostConfig({
 });
 `,
       );
+      const pocketjsRoot = join(dir, "pocketjs");
+      mkdirSync(join(pocketjsRoot, "platforms/esp-idf/pocket_runtime"), { recursive: true });
       const outDir = join(dir, "autolink-out");
       const run = Bun.spawnSync(
         ["bun", resolve(targetsRoot, "tools/sync.ts"), "--config", cfg, "--out", outDir],
-        { stdout: "pipe", stderr: "pipe" },
+        { stdout: "pipe", stderr: "pipe", env: { ...process.env, POCKETJS_ROOT: pocketjsRoot } },
       );
       expect(run.success, run.stderr.toString()).toBe(true);
       expect(existsSync(join(outDir, "m5stack-atoms3/autolink.cmake"))).toBe(true);
-      expect(existsSync(join(outDir, "m5-sticks3/autolink.cmake"))).toBe(true);
+      expect(readFileSync(join(outDir, "m5-sticks3/autolink.cmake"), "utf8")).toContain(
+        `if(NOT DEFINED POCKETJS_ROOT AND NOT DEFINED ENV{POCKETJS_ROOT})\n    set(POCKETJS_ROOT "${pocketjsRoot}")\nendif()`,
+      );
       expect(readFileSync(join(outDir, "m5stack-atoms3/pocket_modules_gen.c"), "utf8")).toContain(
         "m5_atoms3_peripherals_buttons",
       );

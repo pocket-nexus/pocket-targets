@@ -1,7 +1,6 @@
 export {
   createEspIdfBoardTarget,
   pocketAppModule,
-  resolvePocketJsRoot,
   stageEspIdfProject,
   type ComposeEspIdfOptions,
   type EspIdfBoardSpec,

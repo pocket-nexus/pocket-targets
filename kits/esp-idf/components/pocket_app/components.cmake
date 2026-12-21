@@ -4,11 +4,14 @@
 #
 #   cmake_minimum_required(VERSION 3.22)
 #   include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+#   include("<autolink>/autolink.cmake")   # Bare mode: from pocket-targets-sync
 #   include("<path>/pocket_app/components.cmake")
 #   project(<name>)
 #
-# Resolves POCKETJS_ROOT from `-DPOCKETJS_ROOT=...`, `$ENV{POCKETJS_ROOT}`,
-# `$ENV{POCKETJS_FRAMEWORK_ROOT}`, or installed `node_modules/@pocketjs/framework`.
+# Resolves POCKETJS_ROOT from `-DPOCKETJS_ROOT=...`, `$ENV{POCKETJS_ROOT}`, the
+# POCKETJS_ROOT that pocket-targets-sync writes into autolink.cmake, or a
+# PocketJS checkout at `$ENV{POCKETJS_FRAMEWORK_ROOT}`,
+# `node_modules/@pocketjs/framework` or `../pocketjs` beside @pocketjs/targets.
 # Reads CONFIG_POCKET_APP_MODE_* from sdkconfig or sdkconfig.defaults because
 # IDF resolves component requirements before loading Kconfig values.
 include_guard(GLOBAL)
@@ -29,7 +32,7 @@ elseif(EXISTS "${POCKET_APP_TARGETS_DIR}/node_modules/@pocketjs/framework/platfo
 elseif(EXISTS "${POCKET_APP_TARGETS_DIR}/../pocketjs/platforms/esp-idf/pocket_runtime")
     get_filename_component(POCKET_APP_POCKETJS_DIR "${POCKET_APP_TARGETS_DIR}/../pocketjs" ABSOLUTE)
 else()
-    message(FATAL_ERROR "pocket_app: unable to locate PocketJS (platforms/esp-idf/pocket_runtime). Pass -DPOCKETJS_ROOT=/path/to/pocketjs or install @pocketjs/framework.")
+    message(FATAL_ERROR "pocket_app: unable to locate PocketJS (platforms/esp-idf/pocket_runtime). Run pocket-targets-sync and include its autolink.cmake before this file, or pass -DPOCKETJS_ROOT=/path/to/pocketjs.")
 endif()
 
 function(_pocket_app_mode_from file out)

@@ -11,16 +11,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-      - name: Clone and install PocketJS
-        run: |
-          git clone --depth 1 https://github.com/pocket-nexus/pocketjs.git /tmp/pocketjs
-          (cd /tmp/pocketjs && bun install --frozen-lockfile)
-      - name: Link @pocketjs/framework and type definitions
-        run: |
-          mkdir -p node_modules/@pocketjs
-          ln -sfn /tmp/pocketjs node_modules/@pocketjs/framework
-          ln -sfn /tmp/pocketjs/node_modules/solid-js node_modules/solid-js
-          ln -sfn /tmp/pocketjs/node_modules/@types node_modules/@types
-          ln -sfn /tmp/pocketjs/node_modules/typescript node_modules/typescript
+      - run: bun install --frozen-lockfile
       - run: bun test
-      - run: /tmp/pocketjs/node_modules/.bin/tsc --noEmit
+      - run: bun run typecheck

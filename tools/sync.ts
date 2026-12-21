@@ -7,11 +7,21 @@
 // external native projects (`idf.py`, `scons`, `west`, `cmake`, `cargo`) can
 // consume `@pocketjs/targets` with a single include line.
 //
+// For ESP-IDF, SiFli and ArtInChip targets it also locates the PocketJS source
+// tree (downloading the release of the installed @pocketjs/framework when no
+// checkout is configured; see core/pocketjs-source.ts) and writes its path into
+// `autolink.cmake` / `autolink_scons.py`.
+//
 // Usage:
 //   bun tools/sync.ts [--config pocket.host.config.ts] [--target <id>] [--out .pocket-build/autolink]
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { ComposableHostTarget } from "../core/index.ts";
+import {
+  POCKETJS_PLATFORM_PATHS,
+  resolvePocketJsRoot,
+  type ComposableHostTarget,
+  type PocketJsSourcePlatform,
+} from "../core/index.ts";
 
 function isComposableTarget(value: unknown): value is ComposableHostTarget {
   return Boolean(
@@ -54,9 +64,17 @@ if (!selected.length) {
   );
 }
 
+function needsPocketJsSource(platform: string): platform is PocketJsSourcePlatform {
+  return Object.hasOwn(POCKETJS_PLATFORM_PATHS, platform);
+}
+
 const baseOut = resolve(outDir ?? ".pocket-build/autolink");
 for (const target of selected) {
   const dir = selected.length === 1 && outDir ? baseOut : resolve(baseOut, target.id);
-  const written = target.syncAutolink(dir);
+  const pocketjsRoot = needsPocketJsSource(target.platform)
+    ? await resolvePocketJsRoot({ platform: target.platform, projectDir: dirname(absConfig) })
+    : undefined;
+  const written = target.syncAutolink(dir, { pocketjsRoot });
   console.log(`✓ ${target.id} (${target.platform}) -> ${dir} (${written.length} files)`);
+  if (pocketjsRoot) console.log(`  POCKETJS_ROOT ${pocketjsRoot}`);
 }

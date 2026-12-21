@@ -34,6 +34,14 @@ export {
   type GeneratedDispatcher,
 } from "./codegen.ts";
 export {
+  DEFAULT_POCKETJS_RELEASE_BASE_URL,
+  POCKETJS_PLATFORM_PATHS,
+  POCKETJS_SOURCE_MARKER,
+  resolvePocketJsRoot,
+  type PocketJsSourcePlatform,
+  type ResolvePocketJsRootOptions,
+} from "./pocketjs-source.ts";
+export {
   resolveComposedHostPath,
   writeAutolinkDirectory,
   writeFileIfChanged,

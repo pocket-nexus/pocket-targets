@@ -17,7 +17,7 @@ AOT crate.
 
 [![npm](https://img.shields.io/npm/v/%40pocketjs%2Ftargets?label=%40pocketjs%2Ftargets)](https://www.npmjs.com/package/@pocketjs/targets)
 [![CI](https://github.com/pocket-nexus/pocket-targets/actions/workflows/ci.yml/badge.svg)](https://github.com/pocket-nexus/pocket-targets/actions/workflows/ci.yml)
-[![PocketJS](https://img.shields.io/badge/%40pocketjs%2Fframework-%E2%89%A50.17-34d399)](https://github.com/pocket-nexus/pocketjs)
+[![PocketJS](https://img.shields.io/badge/%40pocketjs%2Fframework-%E2%89%A50.18-34d399)](https://github.com/pocket-nexus/pocketjs)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
 
 ## Supported boards
@@ -136,7 +136,7 @@ the adapter derives a new host contract that includes them.
 
 | For | Install |
 | --- | --- |
-| Every build | [Bun](https://bun.sh) 1.2 or later, [`@pocketjs/cli`](https://www.npmjs.com/package/@pocketjs/cli) (`bun add -g @pocketjs/cli`), `@pocketjs/framework` 0.17 or later in the app, Rust through `rustup` |
+| Every build | [Bun](https://bun.sh) 1.2 or later, [`@pocketjs/cli`](https://www.npmjs.com/package/@pocketjs/cli) (`bun add -g @pocketjs/cli`), `@pocketjs/framework` 0.18 or later in the app, Rust through `rustup` |
 | ESP32 boards | [ESP-IDF](https://docs.espressif.com/projects/esp-idf/) `>=6.0,<6.3` (`IDF_PATH` set, or installed at `~/esp/esp-idf`), `esptool` (ships with ESP-IDF) |
 | ESP32-S3 boards | Espressif's Xtensa Rust toolchain `esp`, installed with [`espup`](https://github.com/esp-rs/espup) |
 | ESP32-P4 boards | The Rust toolchain pinned by PocketJS's `rust-toolchain.toml`, with the `riscv32imafc-unknown-none-elf` target |
@@ -148,6 +148,24 @@ from source, AOT builds also compile the app library. The build adapters
 source `$IDF_PATH/export.sh` or the SiFli SDK `export.sh` when `idf.py` or
 `scons` is not on `PATH`. SiFli builds fetch the QuickJS-NG sources through
 PocketJS unless `POCKETJS_QUICKJS_SOURCE` names a directory.
+
+#### PocketJS sources
+
+The native build compiles against the PocketJS source tree
+(`platforms/<sdk>/`, `engine/`, the Cargo workspace); the npm package
+`@pocketjs/framework` does not contain it. The first build for a framework
+version downloads `pocketjs-<version>.tar.gz` from the PocketJS GitHub Release
+`v<version>` (52.8 MB for 0.18.0), checks its size and SHA-256 against that
+release's `pocket-release.json`, and unpacks it to
+`~/.cache/pocketjs/sources/pocketjs-<version>`. Later builds read the cache.
+A `@pocketjs/framework` installed as a PocketJS checkout (`bun link`, a
+`file:` dependency) is used in place, without a download.
+
+| Variable | Effect |
+| --- | --- |
+| `POCKETJS_ROOT` | Build against this PocketJS checkout; nothing is downloaded |
+| `POCKETJS_CACHE_DIR` | Cache directory in place of `~/.cache/pocketjs` (`$XDG_CACHE_HOME/pocketjs` when `XDG_CACHE_HOME` is set) |
+| `POCKETJS_RELEASE_BASE_URL` | Download from this URL in place of `https://github.com/pocket-nexus/pocketjs/releases/download`; the layout below it is `v<version>/pocket-release.json` |
 
 ### 1. Install
 
@@ -364,14 +382,22 @@ bunx pocket-targets-sync --config pocket.host.config.ts --out .pocket-build/auto
 
 | Platform | Files | Include |
 | --- | --- | --- |
-| `esp-idf` | `autolink.cmake`, `sdkconfig.defaults` (board + modules + mode), `idf_component.yml`, `pocket_modules_gen.{h,c}` | `include(autolink.cmake)` in the project `CMakeLists.txt` before `project()`; `main` uses `POCKET_AUTOLINK_REQUIRES`, `POCKET_AUTOLINK_MODULES_C`, `POCKET_AUTOLINK_EMBED_FILES` |
+| `esp-idf` | `autolink.cmake`, `sdkconfig.defaults` (board + modules + mode), `idf_component.yml`, `pocket_modules_gen.{h,c}` | `include(autolink.cmake)` in the project `CMakeLists.txt` before `components.cmake` and `project()`; `main` uses `POCKET_AUTOLINK_REQUIRES`, `POCKET_AUTOLINK_MODULES_C`, `POCKET_AUTOLINK_EMBED_FILES` |
 | `sifli` | `autolink_scons.py`, `proj.conf`, `pocket_modules_gen.{h,c}` | `exec(open('autolink_scons.py').read(), globals())`, then `pocket_autolink(env, objs)` in the `SConscript` |
 | `cmake` | `autolink.cmake`, `pocket_modules_gen.{h,c}` | `include(autolink.cmake)`, then `pocket_autolink_target(<target>)` |
 | `zephyr` | `autolink.cmake`, `prj.conf`, `pocket_modules_gen.{h,c}` | `include(autolink.cmake)` before `find_package(Zephyr)` |
 | `cargo` | `autolink_cargo.toml` | Merge `[dependencies]` and the `pocket-autolink` feature into the firmware crate |
 
+For ESP-IDF, SiFli and ArtInChip targets, `pocket-targets-sync` locates the
+[PocketJS sources](#pocketjs-sources) as `pocket build` does, downloading
+them when needed, and writes the path into the autolink files:
+`autolink.cmake` sets `POCKETJS_ROOT` unless `-DPOCKETJS_ROOT` or
+`$POCKETJS_ROOT` is set, and `autolink_scons.py` sets
+`os.environ["POCKETJS_ROOT"]` unless it is set.
+
 An ESP-IDF project in bare mode also includes
-`kits/esp-idf/components/pocket_app/components.cmake` before `project()`,
+`kits/esp-idf/components/pocket_app/components.cmake` after `autolink.cmake`
+and before `project()`,
 uses the board's `partitions.csv`, takes the board's `host/main.c` as its
 `main.c` template and calls `pocket_app(TARGET … NAME … HOST_CONFIG …)`
 from `main/CMakeLists.txt`. The project `pocket build` stages
@@ -401,7 +427,7 @@ from a standalone SCons build.
 ## Repository layout
 
 ```text
-core/                      module model, DAG resolution, C dispatcher and autolink generators
+core/                      module model, DAG resolution, C dispatcher, autolink generators, PocketJS source lookup
 kits/
   esp-idf/                 ESP-IDF adapter, AOT workspace generator, esptool helpers
     components/pocket_app/ JS/AOT app host component and device bridge
@@ -423,27 +449,24 @@ tests/                     bun test suites
 
 ## Development
 
-The tests and the type check need a PocketJS checkout as
-`@pocketjs/framework`; the CI workflow links one the same way.
+`devDependencies` install `@pocketjs/framework` from npm with the type
+definitions; the CI workflow runs the same commands.
 
 ```sh
 git clone https://github.com/pocket-nexus/pocket-targets.git
-git clone --depth 1 https://github.com/pocket-nexus/pocketjs.git
-(cd pocketjs && bun install --frozen-lockfile)
-
 cd pocket-targets
-mkdir -p node_modules/@pocketjs
-ln -sfn "$PWD/../pocketjs" node_modules/@pocketjs/framework
-ln -sfn "$PWD/../pocketjs/node_modules/solid-js" node_modules/solid-js
-ln -sfn "$PWD/../pocketjs/node_modules/@types" node_modules/@types
-ln -sfn "$PWD/../pocketjs/node_modules/typescript" node_modules/typescript
-
-bun test                                    # module DAG, codegen, staging, flash-arg parsing
-../pocketjs/node_modules/.bin/tsc --noEmit  # type check (bun run typecheck with tsc on PATH)
+bun install          # @pocketjs/framework 0.18.0, @types/bun, typescript
+bun test             # module DAG, codegen, staging, source download, flash-arg parsing
+bun run typecheck    # tsc --noEmit
 ```
 
+To test against unreleased PocketJS changes, replace
+`node_modules/@pocketjs/framework` with a symlink to a PocketJS checkout that
+has run `bun install`; builds then compile against that checkout.
+
 The tests stage complete ESP-IDF and SiFli projects in a temporary directory
-without running the SDKs. One test compiles the generated C dispatcher with
+without running the SDKs, and run the source download against a local fake
+release without network access. One test compiles the generated C dispatcher with
 the host `cc` and is skipped when no C compiler is found. Firmware builds need
 the SDKs from [Prerequisites](#prerequisites) and are checked on hardware.
 
