@@ -13,7 +13,7 @@
 
 [![npm](https://img.shields.io/npm/v/%40pocketjs%2Ftargets?label=%40pocketjs%2Ftargets)](https://www.npmjs.com/package/@pocketjs/targets)
 [![CI](https://github.com/pocket-nexus/pocket-targets/actions/workflows/ci.yml/badge.svg)](https://github.com/pocket-nexus/pocket-targets/actions/workflows/ci.yml)
-[![PocketJS](https://img.shields.io/badge/%40pocketjs%2Fframework-%E2%89%A50.17-34d399)](https://github.com/pocket-nexus/pocketjs)
+[![PocketJS](https://img.shields.io/badge/%40pocketjs%2Fframework-%E2%89%A50.18-34d399)](https://github.com/pocket-nexus/pocketjs)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
 
 ## 支持的板子
@@ -119,7 +119,7 @@ flowchart TB
 
 | 适用于 | 需要安装 |
 | --- | --- |
-| 所有构建 | [Bun](https://bun.sh) 1.2 及以上、[`@pocketjs/cli`](https://www.npmjs.com/package/@pocketjs/cli)（`bun add -g @pocketjs/cli`）、应用中的 `@pocketjs/framework` 0.17 及以上、通过 `rustup` 安装的 Rust |
+| 所有构建 | [Bun](https://bun.sh) 1.2 及以上、[`@pocketjs/cli`](https://www.npmjs.com/package/@pocketjs/cli)（`bun add -g @pocketjs/cli`）、应用中的 `@pocketjs/framework` 0.18 及以上、通过 `rustup` 安装的 Rust |
 | ESP32 系列板子 | [ESP-IDF](https://docs.espressif.com/projects/esp-idf/) `>=6.0,<6.3`（设置 `IDF_PATH`，或安装在 `~/esp/esp-idf`）、`esptool`（随 ESP-IDF 提供） |
 | ESP32-S3 板子 | 乐鑫 Xtensa Rust 工具链 `esp`，用 [`espup`](https://github.com/esp-rs/espup) 安装 |
 | ESP32-P4 板子 | PocketJS `rust-toolchain.toml` 固定的 Rust 工具链，并安装 `riscv32imafc-unknown-none-elf` target |
@@ -130,6 +130,22 @@ flowchart TB
 当 `idf.py` 或 `scons` 不在 `PATH` 中时，构建适配器会自行 source `$IDF_PATH/export.sh`
 或 SiFli SDK 的 `export.sh`。SiFli 构建会通过 PocketJS 获取 QuickJS-NG 源码，
 除非 `POCKETJS_QUICKJS_SOURCE` 指定了一个目录。
+
+#### PocketJS 源码
+
+原生构建要编译 PocketJS 源码树（`platforms/<sdk>/`、`engine/`、Cargo workspace），
+npm 包 `@pocketjs/framework` 不包含这些内容。某个 framework 版本第一次构建时，适配器从
+PocketJS 的 GitHub Release `v<version>` 下载 `pocketjs-<version>.tar.gz`（0.18.0 为 52.8 MB），
+按该 Release 的 `pocket-release.json` 核对大小和 SHA-256，解压到
+`~/.cache/pocketjs/sources/pocketjs-<version>`。之后的构建直接读缓存。
+以 PocketJS 源码检出形式安装的 `@pocketjs/framework`（`bun link`、`file:` 依赖）会被直接使用，
+不下载。
+
+| 变量 | 作用 |
+| --- | --- |
+| `POCKETJS_ROOT` | 改用这份 PocketJS 源码检出构建，不下载 |
+| `POCKETJS_CACHE_DIR` | 代替 `~/.cache/pocketjs` 的缓存目录（设置了 `XDG_CACHE_HOME` 时默认为 `$XDG_CACHE_HOME/pocketjs`） |
+| `POCKETJS_RELEASE_BASE_URL` | 代替 `https://github.com/pocket-nexus/pocketjs/releases/download` 的下载地址，例如镜像；其下的路径为 `v<version>/pocket-release.json` |
 
 ### 1. 安装
 
@@ -333,13 +349,18 @@ bunx pocket-targets-sync --config pocket.host.config.ts --out .pocket-build/auto
 
 | 平台 | 生成的文件 | 接入方式 |
 | --- | --- | --- |
-| `esp-idf` | `autolink.cmake`、`sdkconfig.defaults`（板子 + 模块 + 模式）、`idf_component.yml`、`pocket_modules_gen.{h,c}` | 在工程 `CMakeLists.txt` 的 `project()` 之前 `include(autolink.cmake)`；`main` 组件使用 `POCKET_AUTOLINK_REQUIRES`、`POCKET_AUTOLINK_MODULES_C`、`POCKET_AUTOLINK_EMBED_FILES` |
+| `esp-idf` | `autolink.cmake`、`sdkconfig.defaults`（板子 + 模块 + 模式）、`idf_component.yml`、`pocket_modules_gen.{h,c}` | 在工程 `CMakeLists.txt` 中、`components.cmake` 和 `project()` 之前 `include(autolink.cmake)`；`main` 组件使用 `POCKET_AUTOLINK_REQUIRES`、`POCKET_AUTOLINK_MODULES_C`、`POCKET_AUTOLINK_EMBED_FILES` |
 | `sifli` | `autolink_scons.py`、`proj.conf`、`pocket_modules_gen.{h,c}` | 在 `SConscript` 中 `exec(open('autolink_scons.py').read(), globals())`，再调用 `pocket_autolink(env, objs)` |
 | `cmake` | `autolink.cmake`、`pocket_modules_gen.{h,c}` | `include(autolink.cmake)`，再调用 `pocket_autolink_target(<target>)` |
 | `zephyr` | `autolink.cmake`、`prj.conf`、`pocket_modules_gen.{h,c}` | 在 `find_package(Zephyr)` 之前 `include(autolink.cmake)` |
 | `cargo` | `autolink_cargo.toml` | 把其中的 `[dependencies]` 与 `pocket-autolink` feature 合并进固件 crate |
 
-Bare 模式下的 ESP-IDF 工程还需要在 `project()` 之前 include
+对 ESP-IDF、SiFli 和 ArtInChip 目标，`pocket-targets-sync` 会像 `pocket build` 一样定位
+[PocketJS 源码](#pocketjs-源码)（需要时下载），并把路径写进 autolink 文件：`autolink.cmake`
+在没有 `-DPOCKETJS_ROOT` 和 `$POCKETJS_ROOT` 时设置 `POCKETJS_ROOT`，`autolink_scons.py`
+在 `os.environ["POCKETJS_ROOT"]` 未设置时设置它。
+
+Bare 模式下的 ESP-IDF 工程还需要在 `autolink.cmake` 之后、`project()` 之前 include
 `kits/esp-idf/components/pocket_app/components.cmake`，使用板子的 `partitions.csv`，
 以板子的 `host/main.c` 为 `main.c` 模板，并在 `main/CMakeLists.txt` 中调用
 `pocket_app(TARGET … NAME … HOST_CONFIG …)`。`pocket build` 生成的工程
@@ -366,7 +387,7 @@ Bare 模式下的 ESP-IDF 工程还需要在 `project()` 之前 include
 ## 仓库结构
 
 ```text
-core/                      模块模型、依赖图解析、C 分发器与 autolink 生成器
+core/                      模块模型、依赖图解析、C 分发器、autolink 生成器、PocketJS 源码定位
 kits/
   esp-idf/                 ESP-IDF 适配器、AOT 工作区生成器、esptool 辅助
     components/pocket_app/ JS/AOT 应用宿主组件与设备桥
@@ -388,25 +409,21 @@ tests/                     bun test 测试
 
 ## 开发
 
-测试和类型检查需要把一份 PocketJS 源码链接为 `@pocketjs/framework`，CI 也是这样做的。
+`devDependencies` 会从 npm 安装 `@pocketjs/framework` 和类型定义；CI 运行的是同样的命令。
 
 ```sh
 git clone https://github.com/pocket-nexus/pocket-targets.git
-git clone --depth 1 https://github.com/pocket-nexus/pocketjs.git
-(cd pocketjs && bun install --frozen-lockfile)
-
 cd pocket-targets
-mkdir -p node_modules/@pocketjs
-ln -sfn "$PWD/../pocketjs" node_modules/@pocketjs/framework
-ln -sfn "$PWD/../pocketjs/node_modules/solid-js" node_modules/solid-js
-ln -sfn "$PWD/../pocketjs/node_modules/@types" node_modules/@types
-ln -sfn "$PWD/../pocketjs/node_modules/typescript" node_modules/typescript
-
-bun test                                    # 模块依赖图、代码生成、工程生成、烧录参数解析
-../pocketjs/node_modules/.bin/tsc --noEmit  # 类型检查（tsc 在 PATH 中时可用 bun run typecheck）
+bun install          # @pocketjs/framework 0.18.0、@types/bun、typescript
+bun test             # 模块依赖图、代码生成、工程生成、源码下载、烧录参数解析
+bun run typecheck    # tsc --noEmit
 ```
 
-测试会在临时目录中生成完整的 ESP-IDF 和 SiFli 工程，但不会运行 SDK。其中一个测试用本机 `cc`
+要针对未发布的 PocketJS 改动测试，把 `node_modules/@pocketjs/framework` 换成指向一份已执行过
+`bun install` 的 PocketJS 源码检出的软链接；之后的构建也会使用这份源码。
+
+测试会在临时目录中生成完整的 ESP-IDF 和 SiFli 工程，但不会运行 SDK；源码下载用本地伪造的
+Release 测试，不访问网络。其中一个测试用本机 `cc`
 编译生成的 C 分发器，找不到 C 编译器时自动跳过。固件构建需要[环境要求](#环境要求)中的 SDK，
 并在真机上验证。
 

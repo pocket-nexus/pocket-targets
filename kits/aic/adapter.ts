@@ -27,6 +27,7 @@ import {
   mergeKconfigLines,
   resolveComposedHostPath,
   resolveModules,
+  resolvePocketJsRoot,
   writeAutolinkDirectory,
   writeFileIfChanged,
   type AutolinkOptions,
@@ -78,25 +79,6 @@ export interface ComposeAicOptions {
 
 function sha256(text: string): string {
   return createHash("sha256").update(text).digest("hex");
-}
-
-function resolvePocketJsRoot(): string {
-  const candidates = [
-    process.env.POCKETJS_ROOT,
-    process.env.POCKETJS_FRAMEWORK_ROOT,
-    resolve(process.cwd(), "third_party/pocketjs"),
-    resolve(process.cwd(), "node_modules/@pocketjs/framework"),
-    resolve(import.meta.dir, "../../node_modules/@pocketjs/framework"),
-    resolve(import.meta.dir, "../../../pocketjs"),
-  ];
-  for (const candidate of candidates) {
-    if (candidate && existsSync(join(candidate, "platforms/aic/SConscript"))) {
-      return resolve(candidate);
-    }
-  }
-  throw new Error(
-    "unable to locate PocketJS AIC platform (`platforms/aic/SConscript`); set POCKETJS_ROOT",
-  );
 }
 
 export function resolveLubanLiteRoot(): string | undefined {
@@ -296,7 +278,10 @@ function buildAicTargetInternal(
       if (!context.application) {
         throw new Error(`ArtInChip target "${spec.id}" requires a compiled JS bundle`);
       }
-      const pocketjsRoot = resolvePocketJsRoot();
+      const pocketjsRoot = await resolvePocketJsRoot({
+        platform: "aic",
+        projectDir: context.configDirectory,
+      });
       const sdkRoot = resolveLubanLiteRoot();
       if (!sdkRoot) {
         throw new Error(

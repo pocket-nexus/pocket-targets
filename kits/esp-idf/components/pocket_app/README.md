@@ -23,20 +23,21 @@ renderer and the input sources and runs the frame loop on its own task.
 an app built through a board target never writes these lines. A project that
 owns its build (bare mode) writes them itself.
 
-**Project `CMakeLists.txt`**: include `components.cmake` after IDF's
-`project.cmake` and before `project()`:
+**Project `CMakeLists.txt`**: include `autolink.cmake` and then
+`components.cmake` after IDF's `project.cmake` and before `project()`:
 
 ```cmake
 cmake_minimum_required(VERSION 3.22)
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-include("<pocket-targets>/kits/esp-idf/components/pocket_app/components.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/autolink.cmake")   # from pocket-targets-sync
+include("<pocket-targets>/kits/esp-idf/components/pocket_app/components.cmake")
 project(my_firmware)
 ```
 
-`components.cmake` locates PocketJS (`-DPOCKETJS_ROOT`, `$POCKETJS_ROOT`,
-`$POCKETJS_FRAMEWORK_ROOT`, `node_modules/@pocketjs/framework`, or a sibling
-`pocketjs/` checkout), reads `CONFIG_POCKET_APP_MODE_*` from `sdkconfig` or
+`components.cmake` locates PocketJS (`-DPOCKETJS_ROOT`, `$POCKETJS_ROOT`, the
+`POCKETJS_ROOT` that `pocket-targets-sync` writes into `autolink.cmake`, or a
+checkout at `$POCKETJS_FRAMEWORK_ROOT`, `node_modules/@pocketjs/framework` or
+a sibling `pocketjs/`), reads `CONFIG_POCKET_APP_MODE_*` from `sdkconfig` or
 `sdkconfig.defaults` (IDF resolves component requirements before Kconfig is
 loaded), and adds the PocketJS components that mode needs to
 `EXTRA_COMPONENT_DIRS`: `pocket_runtime`, `pocket_display_esp_lcd`,

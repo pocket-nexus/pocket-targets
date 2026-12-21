@@ -71,11 +71,16 @@
     "sync": "bun tools/sync.ts"
   },
   "peerDependencies": {
-    "@pocketjs/framework": ">=0.17.0"
+    "@pocketjs/framework": ">=0.18.0"
   },
   "peerDependenciesMeta": {
     "@pocketjs/framework": {
       "optional": true
     }
+  },
+  "devDependencies": {
+    "@pocketjs/framework": "0.18.0",
+    "@types/bun": "^1.5.0",
+    "typescript": "^5.9.3"
   }
 }

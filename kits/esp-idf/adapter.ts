@@ -10,7 +10,7 @@
 //     `pocket_modules_gen.{h,c}` for an external `idf.py` project to include.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import type {
   PocketHostTarget,
   RuntimeBuild,
@@ -25,6 +25,7 @@ import {
   generateAutolinkArtifacts,
   resolveComposedHostPath,
   resolveModules,
+  resolvePocketJsRoot,
   writeAutolinkDirectory,
   writeFileIfChanged,
   type AutolinkOptions,
@@ -120,35 +121,6 @@ function sha256(text: string): string {
 function toCIdentifier(raw: string): string {
   const cleaned = raw.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
   return /^[a-z]/.test(cleaned) ? cleaned : `app_${cleaned || "main"}`;
-}
-
-/** Locate the PocketJS root directory holding `platforms/esp-idf/pocket_runtime` and `engine/`. */
-export function resolvePocketJsRoot(): string {
-  const candidates: string[] = [];
-  if (process.env.POCKETJS_ROOT?.trim()) candidates.push(resolve(process.env.POCKETJS_ROOT.trim()));
-  if (process.env.POCKETJS_FRAMEWORK_ROOT?.trim()) {
-    candidates.push(resolve(process.env.POCKETJS_FRAMEWORK_ROOT.trim()));
-  }
-  try {
-    const pkgJson = Bun.resolveSync("@pocketjs/framework/package.json", import.meta.dir);
-    candidates.push(dirname(pkgJson));
-  } catch {
-    // ignore
-  }
-  try {
-    const pkgJson = Bun.resolveSync("@pocketjs/framework/package.json", process.cwd());
-    candidates.push(dirname(pkgJson));
-  } catch {
-    // ignore
-  }
-  for (const root of candidates) {
-    if (existsSync(join(root, "platforms/esp-idf/pocket_runtime"))) {
-      return root;
-    }
-  }
-  throw new Error(
-    "unable to locate PocketJS (platforms/esp-idf/pocket_runtime); set POCKETJS_ROOT or install @pocketjs/framework",
-  );
 }
 
 /** Resolve ESP-IDF installation root if `idf.py` is not already on PATH. */
@@ -406,7 +378,10 @@ function buildTargetInternal(
     input: state.mode === "aot" ? "aot" : "bundle",
     artifact: "{outdir}/{output}.bin",
     async run(context: RuntimeBuildContext) {
-      const pocketjsRoot = resolvePocketJsRoot();
+      const pocketjsRoot = await resolvePocketJsRoot({
+        platform: "esp-idf",
+        projectDir: context.configDirectory,
+      });
       const staged = stageEspIdfProject({
         spec,
         mode: state.mode,

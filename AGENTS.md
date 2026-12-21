@@ -15,7 +15,7 @@ adapters that stage a native project, run `idf.py` / `scons` and flash with
 builds it like a built-in host.
 
 It is a Bun + TypeScript package with no build step: `package.json` exports
-`.ts` files directly. `@pocketjs/framework` (>= 0.17) is an optional peer
+`.ts` files directly. `@pocketjs/framework` (>= 0.18) is an optional peer
 dependency.
 
 ## Supported boards
@@ -86,6 +86,16 @@ pocket build --deploy -- --dry-run             # print the flash command without
 - **Do not edit staged output** (`dist/runtime/idf-project/`,
   `aot-workspace/`, `sifli-project/`, `autolink/`). Every build regenerates it.
   Change the config, the module definition or this package instead.
+- **The first build of a framework version downloads the PocketJS sources.**
+  The npm framework has no native sources, so `core/pocketjs-source.ts`
+  fetches `pocketjs-<version>.tar.gz` (52.8 MB for 0.18.0) from GitHub
+  Release `v<version>` of pocket-nexus/pocketjs, checks it against
+  `pocket-release.json`, and caches it at
+  `~/.cache/pocketjs/sources/pocketjs-<version>` (`POCKETJS_CACHE_DIR`
+  replaces `~/.cache/pocketjs`). `POCKETJS_ROOT` builds against a checkout
+  instead; `POCKETJS_RELEASE_BASE_URL` replaces the download URL. Do not
+  edit the cache; a modified PocketJS belongs in a checkout named by
+  `POCKETJS_ROOT`.
 
 ### Adding native code to an app
 
@@ -134,7 +144,12 @@ bunx pocket-targets-sync --config pocket.host.config.ts --out .pocket-build/auto
 
 It writes the autolink files for the target's platform (`autolink.cmake`,
 `sdkconfig.defaults`, `idf_component.yml` for ESP-IDF; `autolink_scons.py`,
-`proj.conf` for SiFli; `pocket_modules_gen.{h,c}` for both). The README section
+`proj.conf` for SiFli; `pocket_modules_gen.{h,c}` for both). For ESP-IDF,
+SiFli and ArtInChip it locates the PocketJS sources as `pocket build` does
+and writes the path: `autolink.cmake` sets `POCKETJS_ROOT` unless
+`-DPOCKETJS_ROOT` or `$POCKETJS_ROOT` is set, so an ESP-IDF project includes
+`autolink.cmake` before `components.cmake`; `autolink_scons.py` sets
+`os.environ["POCKETJS_ROOT"]` unless it is set. The README section
 "Keeping your own native project" lists the include lines. The project
 `pocket build` stages under `dist/runtime/idf-project/` is the reference for a
 working ESP-IDF layout.
@@ -143,7 +158,11 @@ working ESP-IDF layout.
 
 | Message | Cause and fix |
 | --- | --- |
-| `unable to locate PocketJS (platforms/esp-idf/pocket_runtime)` | `@pocketjs/framework` is not installed where the build runs. Install it, or set `POCKETJS_ROOT` to a PocketJS checkout. |
+| `unable to locate PocketJS sources (…)` | No `@pocketjs/framework` in the app's directory or its ancestors, and no `POCKETJS_ROOT`. Install the framework in the app, or set `POCKETJS_ROOT` to a PocketJS checkout. |
+| `POCKETJS_ROOT=… has no …` | `POCKETJS_ROOT` names a directory without that platform's sources. Point it at a PocketJS checkout, or unset it to use the release download. |
+| `unable to download …` / `… does not match …pocket-release.json` | The source download failed or arrived corrupted; nothing was cached. Retry, set `POCKETJS_RELEASE_BASE_URL` to a mirror, or set `POCKETJS_ROOT`. |
+| `PocketJS <version> has no platforms/…` | The installed framework release predates that platform. Upgrade `@pocketjs/framework`. |
+| `pocket_app: unable to locate PocketJS (platforms/esp-idf/pocket_runtime)` | A bare-mode ESP-IDF project without `POCKETJS_ROOT`. Run `pocket-targets-sync` and include its `autolink.cmake` before `components.cmake`, or pass `-DPOCKETJS_ROOT`. |
 | `ESP-IDF not found; set IDF_PATH …` | No `idf.py` on `PATH` and no `export.sh` at `$IDF_PATH` or `~/esp/esp-idf`. |
 | `SiFli SDK not found; set SIFLI_SDK …` | Set `SIFLI_SDK` or source the SDK's `export.sh`. |
 | `target "…" does not support "js" mode` | The board lists other modes (AtomS3 is AOT-only). |
@@ -164,6 +183,7 @@ build is expected.
 | Change | Location |
 | --- | --- |
 | Module schema, DAG resolution, C dispatcher, autolink formats | `core/module.ts`, `core/codegen.ts`, `core/target.ts` |
+| Locating or downloading the PocketJS sources | `core/pocketjs-source.ts` |
 | ESP-IDF staging, `idf.py` invocation, AOT workspace, esptool | `kits/esp-idf/adapter.ts`, `aot-gen.ts`, `flash.ts` |
 | ESP-IDF app host C code, Kconfig, `pocket_app()` CMake | `kits/esp-idf/components/pocket_app/` |
 | AOT host crate (Rust) | `kits/esp-idf/rust/pocket_app_aot*/` |
@@ -247,11 +267,10 @@ build is expected.
 
 ### Checks
 
-Set up `node_modules` as in README → Development, then:
-
 ```sh
+bun install
 bun test
-../pocketjs/node_modules/.bin/tsc --noEmit
+bun run typecheck
 ```
 
 - Both must pass before you report a change as done. The dispatcher compile

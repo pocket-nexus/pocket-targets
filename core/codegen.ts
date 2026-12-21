@@ -255,6 +255,32 @@ export interface AutolinkOptions {
   readonly extraKconfig?: readonly string[];
   /** Default IDF version constraint written to `idf_component.yml`. */
   readonly idfVersion?: string;
+  /**
+   * PocketJS source directory for Bare mode (`pocket-targets-sync`). ESP-IDF
+   * `autolink.cmake` sets `POCKETJS_ROOT` to it unless `-DPOCKETJS_ROOT` or
+   * `$POCKETJS_ROOT` is set; SiFli / ArtInChip `autolink_scons.py` set
+   * `os.environ["POCKETJS_ROOT"]` to it unless already set.
+   */
+  readonly pocketjsRoot?: string;
+}
+
+function pocketjsRootCmake(root: string | undefined): string[] {
+  if (!root) return [];
+  return [
+    "if(NOT DEFINED POCKETJS_ROOT AND NOT DEFINED ENV{POCKETJS_ROOT})",
+    `    set(POCKETJS_ROOT "${cmakeEscape(posixPath(root))}")`,
+    "endif()",
+    "",
+  ];
+}
+
+function pocketjsRootPython(root: string | undefined): string[] {
+  if (!root) return [];
+  return [
+    `os.environ.setdefault("POCKETJS_ROOT", ${JSON.stringify(posixPath(root))})`,
+    'POCKETJS_ROOT = os.environ["POCKETJS_ROOT"]',
+    "",
+  ];
 }
 
 /**
@@ -320,6 +346,7 @@ export function generateAutolinkArtifacts(
       "# or consumed automatically by Managed Prebuild (`pocket build`).",
       "include_guard(GLOBAL)",
       "",
+      ...pocketjsRootCmake(options.pocketjsRoot),
       "list(APPEND EXTRA_COMPONENT_DIRS",
       ...componentDirs.map((d) => `    "${cmakeEscape(d)}"`),
       ")",
@@ -411,6 +438,7 @@ export function generateAutolinkArtifacts(
       "#   exec(open(os.path.join(cwd, 'autolink_scons.py')).read(), globals())",
       "import os",
       "",
+      ...pocketjsRootPython(options.pocketjsRoot),
       `POCKET_SCONSCRIPTS = ${JSON.stringify(sconscripts, null, 2)}`,
       `POCKET_SIFLI_SOURCES = ${JSON.stringify(sources, null, 2)}`,
       `POCKET_INCLUDE_DIRS = ${JSON.stringify(includeDirs, null, 2)}`,
@@ -499,6 +527,7 @@ export function generateAutolinkArtifacts(
       "#   exec(open(os.path.join(cwd, 'autolink_scons.py')).read(), globals())",
       "import os",
       "",
+      ...pocketjsRootPython(options.pocketjsRoot),
       `POCKET_AIC_SCONSCRIPTS = ${JSON.stringify(sconscripts, null, 2)}`,
       `POCKET_AIC_SOURCES = ${JSON.stringify(sources, null, 2)}`,
       `POCKET_AIC_INCLUDE_DIRS = ${JSON.stringify(includeDirs, null, 2)}`,
