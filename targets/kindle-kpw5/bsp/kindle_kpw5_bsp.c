@@ -30,12 +30,13 @@
 #define KPW5_UPDATE_MODE_PARTIAL 0u
 #define KPW5_UPDATE_MODE_FULL 1u
 #define KPW5_TEMP_USE_AMBIENT 4096
-#define KPW5_EPDC_FLAG_FORCE_MONOCHROME 2u
 #define KPW5_MTK_EPDC_FLAG_ENABLE_SWIPE 65536u
 
 #define KPW5_MXCFB_SEND_UPDATE_MTK 1080051246u
 #define KPW5_MXCFB_WAIT_FOR_UPDATE_COMPLETE 3221767727u
 #define KPW5_MXCFB_WAIT_FOR_UPDATE_SUBMISSION 1074021943u
+#define KPW5_MXCFB_WAIT_FOR_ANY_UPDATE_COMPLETE_MTK 3221505591u
+#define KPW5_ANY_UPDATE_MARKERS 64u
 #define KPW5_MXCFB_GET_PANEL_INFO_MTK 2154841904u
 
 struct kpw5_mxcfb_rect {
@@ -208,6 +209,9 @@ kindle_kpw5_bsp *kindle_kpw5_bsp_open(void) {
     }
   }
 
+  /* The driver reports every process's markers; start where no other run did. */
+  bsp->marker_seq = 0x40000000u | (((uint32_t)getpid() & 0x3FFFu) << 16);
+
   /* Open power button (`bd71828-pwrkey`) without grabbing so kernel sleep still works if needed. */
   bsp->pwr_fd = open_evdev_by_name("pwrkey", false);
 
@@ -269,7 +273,7 @@ int32_t kindle_kpw5_fb_blit_y8(kindle_kpw5_bsp *bsp, uint32_t x, uint32_t y, uin
 }
 
 int32_t kindle_kpw5_fb_refresh(kindle_kpw5_bsp *bsp, uint32_t x, uint32_t y, uint32_t w,
-                               uint32_t h, kindle_kpw5_waveform waveform, bool full_flash,
+                               uint32_t h, kindle_kpw5_waveform waveform, bool full,
                                kindle_kpw5_swipe swipe, uint32_t *out_marker) {
   if (bsp == NULL || bsp->fb_fd < 0) {
     return -1;
@@ -299,7 +303,7 @@ int32_t kindle_kpw5_fb_refresh(kindle_kpw5_bsp *bsp, uint32_t x, uint32_t y, uin
   upd.update_region.width = w;
   upd.update_region.height = h;
   upd.waveform_mode = (uint32_t)waveform;
-  upd.update_mode = full_flash ? KPW5_UPDATE_MODE_FULL : KPW5_UPDATE_MODE_PARTIAL;
+  upd.update_mode = full ? KPW5_UPDATE_MODE_FULL : KPW5_UPDATE_MODE_PARTIAL;
   upd.update_marker = bsp->marker_seq;
   upd.temp = KPW5_TEMP_USE_AMBIENT;
 
@@ -309,10 +313,6 @@ int32_t kindle_kpw5_fb_refresh(kindle_kpw5_bsp *bsp, uint32_t x, uint32_t y, uin
   } else {
     upd.hist_bw_waveform_mode = KPW5_WF_DU;
     upd.hist_gray_waveform_mode = KPW5_WF_GC16;
-  }
-
-  if (waveform == KPW5_WF_DU) {
-    upd.flags |= KPW5_EPDC_FLAG_FORCE_MONOCHROME;
   }
 
   upd.swipe_data.steps = 12u;
@@ -347,6 +347,28 @@ int32_t kindle_kpw5_fb_wait_complete(kindle_kpw5_bsp *bsp, uint32_t marker) {
   md.update_marker = marker;
   md.collision_test = 0u;
   return ioctl(bsp->fb_fd, KPW5_MXCFB_WAIT_FOR_UPDATE_COMPLETE, &md) == 0 ? 0 : -errno;
+}
+
+int32_t kindle_kpw5_fb_wait_any(kindle_kpw5_bsp *bsp, uint32_t *out_markers, uint32_t capacity) {
+  if (bsp == NULL || bsp->fb_fd < 0 || out_markers == NULL) {
+    return -EINVAL;
+  }
+  /* The driver always writes a full array. */
+  uint32_t markers[KPW5_ANY_UPDATE_MARKERS];
+  memset(markers, 0, sizeof(markers));
+  const int bytes = ioctl(bsp->fb_fd, KPW5_MXCFB_WAIT_FOR_ANY_UPDATE_COMPLETE_MTK, markers);
+  if (bytes < 0) {
+    return -errno;
+  }
+  uint32_t count = (uint32_t)bytes / (uint32_t)sizeof(markers[0]);
+  if (count > KPW5_ANY_UPDATE_MARKERS) {
+    count = KPW5_ANY_UPDATE_MARKERS;
+  }
+  if (count > capacity) {
+    count = capacity;
+  }
+  memcpy(out_markers, markers, (size_t)count * sizeof(markers[0]));
+  return (int32_t)count;
 }
 
 int32_t kindle_kpw5_panel_info_get(kindle_kpw5_bsp *bsp, kindle_kpw5_panel_info *out) {

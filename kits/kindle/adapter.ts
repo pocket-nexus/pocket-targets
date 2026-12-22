@@ -52,6 +52,7 @@ export const pocketKindleRuntimeModule: PocketNativeModule = defineNativeModule(
       "runtime/src/package.c",
       "runtime/src/bridge.c",
       "runtime/src/guest.c",
+      "runtime/src/eink_planner.c",
       "runtime/src/eink_display.c",
     ],
     includeDirs: ["runtime/include"],

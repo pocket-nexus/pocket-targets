@@ -3,24 +3,31 @@
  *
  * - Owns a retained RGBA8888 render target painted incrementally by PocketJS's
  *   software rasterizer.
- * - Converts damaged regions into Y8 grayscale using selectable E-Ink modes:
- *   direct BT.601 luminance (crispest UI typography), 4x4 Bayer ordered
- *   16-level halftone, or Bill Atkinson error diffusion.
- * - Refines damage via 16x16 tile pixel comparison so unchanged frames trigger
- *   zero panel updates.
- * - Implements an adaptive E-Ink refresh scheduler: rapid bursts (sketching,
- *   dragging, animations) drop into A2/DU for ~80-120 ms responsiveness and
- *   automatically settle with a crisp GLR16 Regal pass after 350 ms idle. */
+ * - Converts damaged regions into Y8 grayscale: direct BT.601 luminance, 4x4
+ *   Bayer ordered 16-level halftone, or Bill Atkinson error diffusion.
+ * - Hands the gray levels to the refresh planner (eink_planner.h), which
+ *   decides what the panel refreshes, when, and with which waveform.
+ *
+ * Two threads keep the main loop off the panel. The refresh thread copies
+ * planned rectangles to the framebuffer and sends them; the completion thread
+ * waits for the panel to finish updates. `lock` guards the planner and the
+ * statistics; the conversion buffers belong to the main thread. */
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
+#include "eink_planner.h"
 #include "pocket_kindle/app.h"
 
-#define TILE_SIZE 16u
-#define BURST_THRESHOLD_US 280000ull
-#define QUIET_CLEANUP_US 360000ull
-#define AUTO_CLEAN_INTERVAL 64u
+#define SEND_RETRY_US 100000ull
+#define COMPLETION_RETRY_US 20000ull
+#define COMPLETION_BATCH 64u
 
 static const uint8_t BAYER4[4][4] = {
     {0u, 8u, 2u, 10u},
@@ -29,136 +36,140 @@ static const uint8_t BAYER4[4][4] = {
     {15u, 7u, 13u, 5u},
 };
 
+#define BAYER_SPAN 64u /* multiple of 4 */
+
 struct pocket_kindle_display {
   pocket_kindle_panel_ops ops;
   uint32_t width;
   uint32_t height;
   uint8_t *rgba;
-  uint8_t *gray;
-  uint8_t *prev_gray;
+  uint8_t *luma; /* undithered gray levels */
+  uint8_t *gray; /* dithered gray levels */
+  uint8_t *row;  /* one row of new luma */
+  uint8_t *tile_changed;
   int16_t *err_row0;
   int16_t *err_row1;
   int16_t *err_row2;
 
   pocket_rect acquired_rect;
   bool has_acquired;
-  uint64_t sequence;
   uint64_t pending_token;
   bool has_pending;
-  uint64_t generation;
-
-  pocket_eink_waveform mode;
-  pocket_eink_waveform last_waveform;
+  bool painted;
+  uint64_t frame_us; /* time stamp shared by the regions of one frame */
   pocket_eink_dither dither;
   bool inverted;
 
-  bool force_full;
-  bool force_reconvert;
-  bool explicit_refresh;
-  pocket_eink_waveform explicit_waveform;
-  bool explicit_flash;
-  pocket_eink_swipe pending_swipe;
-
-  uint32_t last_marker;
-  uint64_t last_refresh_ts_us;
+  pthread_mutex_t lock;
+  pthread_cond_t plan_wake;
+  pthread_cond_t flight_wake;
+  pthread_t refresh_thread;
+  pthread_t completion_thread;
+  bool threads_running;
+  bool stop;
+  bool log;
+  eink_planner *planner;
+  pocket_eink_waveform mode;
+  pocket_eink_waveform last_waveform;
   uint64_t refresh_count;
   uint32_t last_refresh_us;
-  uint32_t partials_since_full;
-
-  bool cleanup_pending;
-  uint64_t cleanup_deadline_us;
-  uint32_t cleanup_x0, cleanup_y0, cleanup_x1, cleanup_y1;
 };
 
-static inline uint8_t rgb_to_y8(uint8_t r, uint8_t g, uint8_t b, bool inverted) {
-  uint32_t y = ((uint32_t)r * 77u + (uint32_t)g * 150u + (uint32_t)b * 29u + 128u) >> 8;
-  uint8_t out = (uint8_t)(y > 255u ? 255u : y);
-  return inverted ? (uint8_t)(255u - out) : out;
+/* ---- RGBA8888 -> Y8 ---- */
+
+static uint32_t tile_columns(const pocket_kindle_display *d) {
+  return (d->width + EINK_TILE - 1u) / EINK_TILE;
 }
 
-static inline uint8_t clamp_u8(int32_t v) {
-  if (v < 0) {
-    return 0u;
+static void luma_row(const uint8_t *restrict rgba, uint8_t *restrict out, uint32_t n,
+                     bool inverted) {
+  const uint8_t flip = inverted ? 0xFFu : 0u;
+  for (uint32_t x = 0u; x < n; ++x) {
+    const uint16_t y = (uint16_t)(rgba[x * 4u] * 77u + rgba[x * 4u + 1u] * 150u +
+                                  rgba[x * 4u + 2u] * 29u + 128u);
+    out[x] = (uint8_t)((uint8_t)(y >> 8) ^ flip);
   }
-  if (v > 255) {
-    return 255u;
-  }
-  return (uint8_t)v;
 }
 
-static void convert_region(pocket_kindle_display *d, uint32_t rx, uint32_t ry, uint32_t rw,
-                           uint32_t rh) {
-  const uint32_t w = d->width;
-  const bool inv = d->inverted;
-
-  if (d->dither == POCKET_EINK_DITHER_NONE) {
-    for (uint32_t y = ry; y < ry + rh; ++y) {
-      const uint8_t *src = d->rgba + ((size_t)y * w + rx) * 4u;
-      uint8_t *dst = d->gray + (size_t)y * w + rx;
-      for (uint32_t x = 0u; x < rw; ++x) {
-        dst[x] = rgb_to_y8(src[0], src[1], src[2], inv);
-        src += 4u;
-      }
-    }
-    return;
+/* Update luma from the render target. Marks the tiles that changed and returns
+ * whether any did. */
+static bool update_luma(pocket_kindle_display *d, const pocket_rect *r) {
+  const uint32_t cols = tile_columns(d);
+  const uint32_t x1 = r->x + r->width;
+  bool any = false;
+  for (uint32_t row = r->y / EINK_TILE; row * EINK_TILE < r->y + r->height; ++row) {
+    memset(d->tile_changed + (size_t)row * cols, 0, cols);
   }
-
-  if (d->dither == POCKET_EINK_DITHER_BAYER4) {
-    for (uint32_t y = ry; y < ry + rh; ++y) {
-      const uint8_t *src = d->rgba + ((size_t)y * w + rx) * 4u;
-      uint8_t *dst = d->gray + (size_t)y * w + rx;
-      const uint8_t *brow = BAYER4[y & 3u];
-      for (uint32_t x = 0u; x < rw; ++x) {
-        int32_t lum = (int32_t)rgb_to_y8(src[0], src[1], src[2], inv);
-        /* 16-level E-Ink ordered dither: threshold step = 17, centered offset in [-8, +7]. */
-        int32_t bias = (int32_t)brow[(rx + x) & 3u] - 8;
-        int32_t q = clamp_u8(lum + bias);
-        uint8_t lvl = (uint8_t)((q + 8) / 17);
-        if (lvl > 15u) {
-          lvl = 15u;
-        }
-        dst[x] = (uint8_t)(lvl * 17u);
-        src += 4u;
+  for (uint32_t y = r->y; y < r->y + r->height; ++y) {
+    uint8_t *luma = d->luma + (size_t)y * d->width;
+    uint8_t *changed = d->tile_changed + (size_t)(y / EINK_TILE) * cols;
+    luma_row(d->rgba + ((size_t)y * d->width + r->x) * 4u, d->row + r->x, r->width, d->inverted);
+    for (uint32_t x = r->x; x < x1;) {
+      const uint32_t tile = x / EINK_TILE;
+      const uint32_t end = (tile + 1u) * EINK_TILE < x1 ? (tile + 1u) * EINK_TILE : x1;
+      if (memcmp(luma + x, d->row + x, end - x) != 0) {
+        memcpy(luma + x, d->row + x, end - x);
+        changed[tile] = 1u;
+        any = true;
       }
+      x = end;
     }
-    return;
   }
+  return any;
+}
 
-  /* Atkinson error diffusion to 4 crisp ink levels (0, 85, 170, 255) for an
-   * etched print / woodcut look with sparkling highlights on 300 PPI E-Ink. */
-  const size_t row_len = (size_t)rw + 4u;
-  memset(d->err_row0, 0, row_len * sizeof(int16_t));
-  memset(d->err_row1, 0, row_len * sizeof(int16_t));
-  memset(d->err_row2, 0, row_len * sizeof(int16_t));
+static bool pixel_changed(const pocket_kindle_display *d, uint32_t x, uint32_t y) {
+  return d->tile_changed[(size_t)(y / EINK_TILE) * tile_columns(d) + x / EINK_TILE] != 0u;
+}
 
+/* 16-level ordered dither: threshold step = 17, centered offset in [-8, +7]. */
+static void bayer_row(const uint8_t *restrict luma, uint8_t *restrict out, uint32_t x0,
+                      uint32_t y, uint32_t n) {
+  uint8_t offsets[BAYER_SPAN];
+  for (uint32_t x = 0u; x < BAYER_SPAN; ++x) {
+    offsets[x] = BAYER4[y & 3u][(x0 + x) & 3u];
+  }
+  for (uint32_t x = 0u; x < n; x += BAYER_SPAN) {
+    const uint32_t span = n - x < BAYER_SPAN ? n - x : BAYER_SPAN;
+    for (uint32_t k = 0u; k < span; ++k) {
+      const uint16_t biased = (uint16_t)(luma[x + k] + offsets[k]);
+      const uint16_t low = biased < 8u ? 8u : biased;
+      const uint16_t q = low > 263u ? 263u : low;
+      /* (v * 241) >> 12 is v / 17 for v <= 263. */
+      out[x + k] = (uint8_t)(((uint16_t)(q * 241u) >> 12) * 17u);
+    }
+  }
+}
+
+/* Atkinson error diffusion to 4 ink levels (0, 85, 170, 255). Error diffusion
+ * depends on where it starts, so only changed tiles take the new pixels;
+ * otherwise unchanged content would flicker with every differing damage
+ * rectangle around it. */
+static void diffuse(pocket_kindle_display *d, const pocket_rect *r) {
+  const size_t row_len = (size_t)r->width + 4u;
   int16_t *e0 = d->err_row0;
   int16_t *e1 = d->err_row1;
   int16_t *e2 = d->err_row2;
+  memset(e0, 0, row_len * sizeof(int16_t));
+  memset(e1, 0, row_len * sizeof(int16_t));
+  memset(e2, 0, row_len * sizeof(int16_t));
 
-  for (uint32_t y = ry; y < ry + rh; ++y) {
-    const uint8_t *src = d->rgba + ((size_t)y * w + rx) * 4u;
-    uint8_t *dst = d->gray + (size_t)y * w + rx;
-    for (uint32_t x = 0u; x < rw; ++x) {
-      int32_t lum = (int32_t)rgb_to_y8(src[0], src[1], src[2], inv) + (int32_t)e0[x + 1u];
-      int32_t q;
-      if (lum < 42) {
-        q = 0;
-      } else if (lum < 128) {
-        q = 85;
-      } else if (lum < 212) {
-        q = 170;
-      } else {
-        q = 255;
+  for (uint32_t y = r->y; y < r->y + r->height; ++y) {
+    const uint8_t *src = d->luma + (size_t)y * d->width + r->x;
+    uint8_t *dst = d->gray + (size_t)y * d->width + r->x;
+    for (uint32_t x = 0u; x < r->width; ++x) {
+      const int32_t lum = (int32_t)src[x] + (int32_t)e0[x + 1u];
+      const int32_t q = lum < 42 ? 0 : lum < 128 ? 85 : lum < 212 ? 170 : 255;
+      if (pixel_changed(d, r->x + x, y)) {
+        dst[x] = (uint8_t)q;
       }
-      dst[x] = (uint8_t)q;
-      int32_t err = (lum - q) / 8;
+      const int32_t err = (lum - q) / 8;
       e0[x + 2u] = (int16_t)(e0[x + 2u] + err);
       e0[x + 3u] = (int16_t)(e0[x + 3u] + err);
       e1[x + 0u] = (int16_t)(e1[x + 0u] + err);
       e1[x + 1u] = (int16_t)(e1[x + 1u] + err);
       e1[x + 2u] = (int16_t)(e1[x + 2u] + err);
       e2[x + 1u] = (int16_t)(e2[x + 1u] + err);
-      src += 4u;
     }
     int16_t *tmp = e0;
     e0 = e1;
@@ -168,177 +179,144 @@ static void convert_region(pocket_kindle_display *d, uint32_t rx, uint32_t ry, u
   }
 }
 
-static bool diff_and_commit_region(pocket_kindle_display *d, uint32_t rx, uint32_t ry, uint32_t rw,
-                                   uint32_t rh, uint32_t *out_x0, uint32_t *out_y0,
-                                   uint32_t *out_x1, uint32_t *out_y1, bool *out_monochrome) {
-  const uint32_t w = d->width;
-  const uint32_t x_end = rx + rw;
-  const uint32_t y_end = ry + rh;
-  uint32_t min_x = w, min_y = d->height, max_x = 0u, max_y = 0u;
-  bool any_dirty = false;
-  bool mono = true;
-
-  for (uint32_t ty = (ry / TILE_SIZE) * TILE_SIZE; ty < y_end; ty += TILE_SIZE) {
-    uint32_t y0 = ty < ry ? ry : ty;
-    uint32_t y1 = ty + TILE_SIZE;
-    if (y1 > y_end) {
-      y1 = y_end;
-    }
-    for (uint32_t tx = (rx / TILE_SIZE) * TILE_SIZE; tx < x_end; tx += TILE_SIZE) {
-      uint32_t x0 = tx < rx ? rx : tx;
-      uint32_t x1 = tx + TILE_SIZE;
-      if (x1 > x_end) {
-        x1 = x_end;
-      }
-      bool tile_dirty = false;
-      for (uint32_t y = y0; y < y1; ++y) {
-        const uint8_t *cur = d->gray + (size_t)y * w + x0;
-        const uint8_t *prv = d->prev_gray + (size_t)y * w + x0;
-        if (memcmp(cur, prv, (size_t)(x1 - x0)) != 0) {
-          tile_dirty = true;
-          break;
-        }
-      }
-      if (!tile_dirty) {
-        continue;
-      }
-      any_dirty = true;
-      if (x0 < min_x) {
-        min_x = x0;
-      }
-      if (y0 < min_y) {
-        min_y = y0;
-      }
-      if (x1 > max_x) {
-        max_x = x1;
-      }
-      if (y1 > max_y) {
-        max_y = y1;
-      }
-      for (uint32_t y = y0; y < y1; ++y) {
-        const uint8_t *cur = d->gray + (size_t)y * w + x0;
-        uint8_t *prv = d->prev_gray + (size_t)y * w + x0;
-        if (mono) {
-          for (uint32_t x = 0u; x < (x1 - x0); ++x) {
-            uint8_t v = cur[x];
-            if (v > 24u && v < 231u) {
-              mono = false;
-              break;
-            }
-          }
-        }
-        memcpy(prv, cur, (size_t)(x1 - x0));
-      }
+static void dither_region(pocket_kindle_display *d, const pocket_rect *r) {
+  if (d->dither == POCKET_EINK_DITHER_ATKINSON) {
+    diffuse(d, r);
+    return;
+  }
+  for (uint32_t y = r->y; y < r->y + r->height; ++y) {
+    const uint8_t *src = d->luma + (size_t)y * d->width + r->x;
+    uint8_t *dst = d->gray + (size_t)y * d->width + r->x;
+    if (d->dither == POCKET_EINK_DITHER_NONE) {
+      memcpy(dst, src, r->width);
+    } else {
+      bayer_row(src, dst, r->x, y, r->width);
     }
   }
-
-  if (any_dirty) {
-    *out_x0 = min_x;
-    *out_y0 = min_y;
-    *out_x1 = max_x;
-    *out_y1 = max_y;
-    *out_monochrome = mono;
-  }
-  return any_dirty;
 }
 
-static void submit_panel_update(pocket_kindle_display *d, uint32_t x, uint32_t y, uint32_t w,
-                                uint32_t h, pocket_eink_waveform wf, bool full_flash) {
-  if (w <= 1u || h <= 1u) {
-    return;
-  }
-  /* Align partial bounds outward to 4px boundaries for clean hwtcon DMA. */
-  uint32_t x0 = x & ~3u;
-  uint32_t y0 = y & ~3u;
-  uint32_t x1 = (x + w + 3u) & ~3u;
-  uint32_t y1 = (y + h + 3u) & ~3u;
-  if (x1 > d->width) {
-    x1 = d->width;
-  }
-  if (y1 > d->height) {
-    y1 = d->height;
-  }
-  uint32_t aw = x1 - x0;
-  uint32_t ah = y1 - y0;
-  if (aw <= 1u || ah <= 1u) {
-    return;
-  }
+/* ---- Refresh and completion threads ---- */
 
-  uint64_t t0 = pocket_kindle_now_us();
+static void deadline_to_timespec(uint64_t us, struct timespec *out) {
+  out->tv_sec = (time_t)(us / 1000000ull);
+  out->tv_nsec = (long)(us % 1000000ull) * 1000l;
+}
 
-  /* Wait for previous submission before touching the mmap framebuffer if needed. */
-  if (d->last_marker != 0u && d->ops.wait_submission != NULL) {
-    (void)d->ops.wait_submission(d->ops.context, d->last_marker);
-  }
-  if ((full_flash || wf == POCKET_EINK_WAVEFORM_GC16 || wf == POCKET_EINK_WAVEFORM_GLR16 ||
-       wf == POCKET_EINK_WAVEFORM_GCK16) &&
-      d->last_marker != 0u && d->ops.wait_complete != NULL) {
-    (void)d->ops.wait_complete(d->ops.context, d->last_marker);
-  }
-
-  if (d->ops.blit_y8 != NULL) {
-    const uint8_t *src = d->gray + (size_t)y0 * d->width + x0;
-    (void)d->ops.blit_y8(d->ops.context, x0, y0, aw, ah, src, d->width);
-  }
-
-  pocket_eink_swipe swipe = d->pending_swipe;
-  d->pending_swipe = POCKET_EINK_SWIPE_NONE;
-
-  /* Map dark-mode full/partial refreshes to Eclipse waveforms on MTK Carta. */
-  pocket_eink_waveform effective_wf = wf;
-  if (d->inverted && !full_flash && wf == POCKET_EINK_WAVEFORM_GLR16) {
-    effective_wf = POCKET_EINK_WAVEFORM_GLKW16;
-  } else if (d->inverted && full_flash && wf == POCKET_EINK_WAVEFORM_GC16) {
-    effective_wf = POCKET_EINK_WAVEFORM_GCK16;
-  }
-
+/* Send one planned update. Called with the lock held, so that its marker is
+ * registered before the completion thread can report it. */
+static uint32_t send_update(pocket_kindle_display *d, const eink_update *u) {
+  const uint8_t *src = eink_planner_shown(d->planner) + (size_t)u->y * d->width + u->x;
   uint32_t marker = 0u;
-  if (d->ops.refresh != NULL) {
-    (void)d->ops.refresh(d->ops.context, x0, y0, aw, ah, effective_wf, full_flash, swipe, &marker);
+  int32_t rc = d->ops.blit_y8(d->ops.context, u->x, u->y, u->w, u->h, src, d->width);
+  if (rc == 0) {
+    rc = d->ops.refresh(d->ops.context, u->x, u->y, u->w, u->h, u->waveform, u->full, u->swipe,
+                        &marker);
   }
-  if (marker != 0u) {
-    d->last_marker = marker;
-    if (d->ops.wait_submission != NULL) {
-      (void)d->ops.wait_submission(d->ops.context, marker);
-    }
+  if (rc != 0) {
+    marker = 0u;
   }
-
-  uint64_t t1 = pocket_kindle_now_us();
-  d->last_refresh_ts_us = t1;
-  d->last_refresh_us = (uint32_t)(t1 - t0);
-  d->last_waveform = effective_wf;
-  ++d->refresh_count;
-  if (full_flash) {
-    d->partials_since_full = 0u;
-    d->cleanup_pending = false;
-  } else {
-    ++d->partials_since_full;
+  const uint64_t now = pocket_kindle_now_us();
+  eink_planner_sent(d->planner, marker, now);
+  if (d->log) {
+    fprintf(stderr, "[eink] %llu %s %s %s %ux%u+%u+%u changed=%u%s\n",
+            (unsigned long long)(now / 1000ull), eink_reason_name(u->reason),
+            pocket_eink_waveform_name(u->waveform), u->full ? "full" : "partial", (unsigned)u->w,
+            (unsigned)u->h, (unsigned)u->x, (unsigned)u->y, (unsigned)u->changed_pixels,
+            rc != 0 ? " FAILED" : "");
   }
+  if (rc == 0) {
+    ++d->refresh_count;
+    d->last_waveform = u->waveform;
+  }
+  return marker;
 }
 
-static void expand_cleanup_box(pocket_kindle_display *d, uint32_t x0, uint32_t y0, uint32_t x1,
-                               uint32_t y1, uint64_t now_us) {
-  if (!d->cleanup_pending) {
-    d->cleanup_x0 = x0;
-    d->cleanup_y0 = y0;
-    d->cleanup_x1 = x1;
-    d->cleanup_y1 = y1;
-    d->cleanup_pending = true;
-  } else {
-    if (x0 < d->cleanup_x0) {
-      d->cleanup_x0 = x0;
+static void *refresh_main(void *context) {
+  pocket_kindle_display *d = (pocket_kindle_display *)context;
+  pthread_mutex_lock(&d->lock);
+  while (!d->stop) {
+    eink_update update;
+    uint64_t wake = UINT64_MAX;
+    if (eink_planner_next(d->planner, pocket_kindle_now_us(), &update, &wake)) {
+      const uint32_t marker = send_update(d, &update);
+      pthread_cond_signal(&d->flight_wake);
+      pthread_mutex_unlock(&d->lock);
+      if (marker != 0u) {
+        /* The kernel copies the framebuffer asynchronously; the next update may
+         * overwrite this rectangle only after that. */
+        (void)d->ops.wait_submission(d->ops.context, marker);
+      } else {
+        pocket_kindle_sleep_us(SEND_RETRY_US);
+      }
+      pthread_mutex_lock(&d->lock);
+      continue;
     }
-    if (y0 < d->cleanup_y0) {
-      d->cleanup_y0 = y0;
-    }
-    if (x1 > d->cleanup_x1) {
-      d->cleanup_x1 = x1;
-    }
-    if (y1 > d->cleanup_y1) {
-      d->cleanup_y1 = y1;
+    if (wake == UINT64_MAX) {
+      pthread_cond_wait(&d->plan_wake, &d->lock);
+    } else {
+      struct timespec until;
+      deadline_to_timespec(wake, &until);
+      (void)pthread_cond_timedwait(&d->plan_wake, &d->lock, &until);
     }
   }
-  d->cleanup_deadline_us = now_us + QUIET_CLEANUP_US;
+  pthread_mutex_unlock(&d->lock);
+  return NULL;
+}
+
+static void *completion_main(void *context) {
+  pocket_kindle_display *d = (pocket_kindle_display *)context;
+  uint32_t markers[COMPLETION_BATCH];
+  pthread_mutex_lock(&d->lock);
+  while (!d->stop) {
+    if (!eink_planner_in_flight(d->planner)) {
+      pthread_cond_wait(&d->flight_wake, &d->lock);
+      continue;
+    }
+    pthread_mutex_unlock(&d->lock);
+    const int32_t n = d->ops.wait_completed(d->ops.context, markers, COMPLETION_BATCH);
+    if (n < 0) {
+      pocket_kindle_sleep_us(COMPLETION_RETRY_US);
+    }
+    const uint64_t now = pocket_kindle_now_us();
+    pthread_mutex_lock(&d->lock);
+    for (int32_t i = 0; i < n; ++i) {
+      const uint64_t elapsed = eink_planner_completed(d->planner, markers[i], now);
+      if (elapsed > 0u) {
+        d->last_refresh_us = (uint32_t)elapsed;
+      }
+    }
+    pthread_cond_signal(&d->plan_wake);
+  }
+  pthread_mutex_unlock(&d->lock);
+  return NULL;
+}
+
+/* Convert a rectangle of the render target and hand it to the planner. */
+static void present_region(pocket_kindle_display *d, const pocket_rect *r, bool everything) {
+  if (everything) {
+    (void)update_luma(d, r);
+    memset(d->tile_changed, 1,
+           (size_t)tile_columns(d) * ((d->height + EINK_TILE - 1u) / EINK_TILE));
+  } else if (!update_luma(d, r)) {
+    return;
+  }
+  dither_region(d, r);
+  const uint8_t *src = d->gray + (size_t)r->y * d->width + r->x;
+  pthread_mutex_lock(&d->lock);
+  eink_planner_write(d->planner, r->x, r->y, r->width, r->height, src, d->width, d->frame_us);
+  pthread_mutex_unlock(&d->lock);
+}
+
+static void present_screen(pocket_kindle_display *d) {
+  const pocket_rect screen = {.x = 0u, .y = 0u, .width = d->width, .height = d->height};
+  d->frame_us = pocket_kindle_now_us();
+  present_region(d, &screen, true);
+}
+
+static void wake_refresh(pocket_kindle_display *d) {
+  pthread_mutex_lock(&d->lock);
+  pthread_cond_signal(&d->plan_wake);
+  pthread_mutex_unlock(&d->lock);
 }
 
 /* ---- pocket_display_output_v1 vtable implementation ---- */
@@ -371,12 +349,9 @@ static int32_t disp_frame_identity(void *context, pocket_buffer_identity *out) {
   if (d == NULL || out == NULL || out->struct_size < sizeof(*out)) {
     return POCKET_STATUS_INVALID;
   }
-  if (d->force_full) {
-    ++d->generation;
-  }
   out->struct_size = sizeof(*out);
   out->buffer = 1ull;
-  out->generation = d->generation;
+  out->generation = 1ull;
   return POCKET_STATUS_OK;
 }
 
@@ -430,95 +405,22 @@ static int32_t disp_flush(void *context, const pocket_rect *regions, size_t regi
     }
   }
 
-  uint64_t now_us = pocket_kindle_now_us();
-
-  if (d->force_full || d->force_reconvert) {
-    convert_region(d, 0u, 0u, d->width, d->height);
-    memcpy(d->prev_gray, d->gray, (size_t)d->width * (size_t)d->height);
-    pocket_eink_waveform wf =
-        d->explicit_refresh ? d->explicit_waveform : POCKET_EINK_WAVEFORM_GC16;
-    bool flash = d->explicit_refresh ? d->explicit_flash : true;
-    d->force_full = false;
-    d->force_reconvert = false;
-    d->explicit_refresh = false;
-    submit_panel_update(d, 0u, 0u, d->width, d->height, wf, flash);
+  if (!d->painted) {
+    /* The panel still shows whatever ran before. */
+    d->painted = true;
+    present_screen(d);
+    pocket_kindle_display_request_refresh(d, POCKET_EINK_WAVEFORM_GC16);
   } else {
-    uint32_t ux0 = d->width, uy0 = d->height, ux1 = 0u, uy1 = 0u;
-    bool any_dirty = false;
-    bool all_mono = true;
+    d->frame_us = pocket_kindle_now_us();
     for (size_t i = 0u; i < region_count; ++i) {
-      const pocket_rect *r = &regions[i];
-      convert_region(d, r->x, r->y, r->width, r->height);
-      uint32_t x0 = 0u, y0 = 0u, x1 = 0u, y1 = 0u;
-      bool mono = true;
-      if (diff_and_commit_region(d, r->x, r->y, r->width, r->height, &x0, &y0, &x1, &y1, &mono)) {
-        any_dirty = true;
-        if (!mono) {
-          all_mono = false;
-        }
-        if (x0 < ux0) {
-          ux0 = x0;
-        }
-        if (y0 < uy0) {
-          uy0 = y0;
-        }
-        if (x1 > ux1) {
-          ux1 = x1;
-        }
-        if (y1 > uy1) {
-          uy1 = y1;
-        }
-      }
+      present_region(d, &regions[i], false);
     }
-
-    if (any_dirty) {
-      uint32_t dw = ux1 - ux0;
-      uint32_t dh = uy1 - uy0;
-      bool is_full_area = (dw >= (d->width * 3u) / 4u && dh >= (d->height * 3u) / 4u);
-      bool rapid_burst =
-          (d->last_refresh_ts_us != 0u && (now_us - d->last_refresh_ts_us) < BURST_THRESHOLD_US);
-
-      pocket_eink_waveform wf = d->mode;
-      bool flash = false;
-      bool schedule_cleanup = false;
-
-      if (d->explicit_refresh) {
-        wf = d->explicit_waveform;
-        flash = d->explicit_flash;
-        d->explicit_refresh = false;
-      } else if (d->mode == POCKET_EINK_WAVEFORM_AUTO) {
-        if (d->partials_since_full >= AUTO_CLEAN_INTERVAL && is_full_area) {
-          wf = POCKET_EINK_WAVEFORM_GC16;
-          flash = true;
-        } else if (rapid_burst) {
-          wf = all_mono ? POCKET_EINK_WAVEFORM_A2 : POCKET_EINK_WAVEFORM_DU;
-          schedule_cleanup = !all_mono;
-        } else if (all_mono) {
-          wf = POCKET_EINK_WAVEFORM_DU;
-        } else {
-          wf = POCKET_EINK_WAVEFORM_GLR16;
-        }
-      } else if (d->mode == POCKET_EINK_WAVEFORM_GC16) {
-        flash = is_full_area;
-      }
-
-      if (schedule_cleanup) {
-        expand_cleanup_box(d, ux0, uy0, ux1, uy1, now_us);
-      }
-      submit_panel_update(d, ux0, uy0, dw, dh, wf, flash);
-    } else if (d->explicit_refresh) {
-      pocket_eink_waveform wf = d->explicit_waveform;
-      bool flash = d->explicit_flash;
-      d->explicit_refresh = false;
-      submit_panel_update(d, 0u, 0u, d->width, d->height, wf, flash);
-    }
+    wake_refresh(d);
   }
 
   d->has_acquired = false;
-  ++d->sequence;
-  d->pending_token = d->sequence;
   d->has_pending = true;
-  *token = d->sequence;
+  *token = ++d->pending_token;
   return POCKET_STATUS_OK;
 }
 
@@ -550,8 +452,35 @@ static const pocket_display_output_v1 DISPLAY_VTABLE = {
 
 const pocket_display_output_v1 *pocket_kindle_display_vtable(void) { return &DISPLAY_VTABLE; }
 
+static bool start_threads(pocket_kindle_display *d) {
+  pthread_condattr_t attr;
+  if (pthread_condattr_init(&attr) != 0) {
+    return false;
+  }
+  /* pocket_kindle_now_us() is CLOCK_MONOTONIC. */
+  bool ok = pthread_condattr_setclock(&attr, CLOCK_MONOTONIC) == 0 &&
+            pthread_mutex_init(&d->lock, NULL) == 0;
+  ok = ok && pthread_cond_init(&d->plan_wake, &attr) == 0;
+  ok = ok && pthread_cond_init(&d->flight_wake, &attr) == 0;
+  (void)pthread_condattr_destroy(&attr);
+  if (!ok || pthread_create(&d->refresh_thread, NULL, refresh_main, d) != 0) {
+    return false;
+  }
+  if (pthread_create(&d->completion_thread, NULL, completion_main, d) != 0) {
+    pthread_mutex_lock(&d->lock);
+    d->stop = true;
+    pthread_cond_broadcast(&d->plan_wake);
+    pthread_mutex_unlock(&d->lock);
+    (void)pthread_join(d->refresh_thread, NULL);
+    return false;
+  }
+  d->threads_running = true;
+  return true;
+}
+
 pocket_kindle_display *pocket_kindle_display_create(const pocket_kindle_panel_ops *ops) {
-  if (ops == NULL || ops->width == 0u || ops->height == 0u) {
+  if (ops == NULL || ops->width == 0u || ops->height == 0u || ops->blit_y8 == NULL ||
+      ops->refresh == NULL || ops->wait_submission == NULL || ops->wait_completed == NULL) {
     return NULL;
   }
   pocket_kindle_display *d = (pocket_kindle_display *)calloc(1u, sizeof(*d));
@@ -561,24 +490,31 @@ pocket_kindle_display *pocket_kindle_display_create(const pocket_kindle_panel_op
   d->ops = *ops;
   d->width = ops->width;
   d->height = ops->height;
-  size_t pixels = (size_t)d->width * (size_t)d->height;
+  const size_t pixels = (size_t)d->width * (size_t)d->height;
+  const size_t tiles = (size_t)tile_columns(d) * ((d->height + EINK_TILE - 1u) / EINK_TILE);
   d->rgba = (uint8_t *)calloc(pixels, 4u);
+  d->luma = (uint8_t *)malloc(pixels);
   d->gray = (uint8_t *)malloc(pixels);
-  d->prev_gray = (uint8_t *)malloc(pixels);
+  d->row = (uint8_t *)malloc(d->width);
+  d->tile_changed = (uint8_t *)calloc(tiles, 1u);
   d->err_row0 = (int16_t *)calloc((size_t)d->width + 4u, sizeof(int16_t));
   d->err_row1 = (int16_t *)calloc((size_t)d->width + 4u, sizeof(int16_t));
   d->err_row2 = (int16_t *)calloc((size_t)d->width + 4u, sizeof(int16_t));
-  if (d->rgba == NULL || d->gray == NULL || d->prev_gray == NULL || d->err_row0 == NULL ||
-      d->err_row1 == NULL || d->err_row2 == NULL) {
+  d->planner = eink_planner_create(d->width, d->height);
+  if (d->rgba == NULL || d->luma == NULL || d->gray == NULL || d->row == NULL ||
+      d->tile_changed == NULL || d->err_row0 == NULL || d->err_row1 == NULL || d->err_row2 == NULL || d->planner == NULL) {
     pocket_kindle_display_destroy(d);
     return NULL;
   }
+  memset(d->luma, 0xFF, pixels);
   memset(d->gray, 0xFF, pixels);
-  memset(d->prev_gray, 0xFF, pixels);
   d->mode = POCKET_EINK_WAVEFORM_AUTO;
   d->last_waveform = POCKET_EINK_WAVEFORM_GC16;
   d->dither = POCKET_EINK_DITHER_BAYER4;
-  d->force_full = true;
+  if (!start_threads(d)) {
+    pocket_kindle_display_destroy(d);
+    return NULL;
+  }
   return d;
 }
 
@@ -586,19 +522,48 @@ void pocket_kindle_display_destroy(pocket_kindle_display *d) {
   if (d == NULL) {
     return;
   }
+  if (d->threads_running) {
+    pthread_mutex_lock(&d->lock);
+    d->stop = true;
+    pthread_cond_broadcast(&d->plan_wake);
+    pthread_cond_broadcast(&d->flight_wake);
+    pthread_mutex_unlock(&d->lock);
+    (void)pthread_join(d->refresh_thread, NULL);
+    (void)pthread_join(d->completion_thread, NULL);
+    (void)pthread_cond_destroy(&d->flight_wake);
+    (void)pthread_cond_destroy(&d->plan_wake);
+    (void)pthread_mutex_destroy(&d->lock);
+  }
+  eink_planner_destroy(d->planner);
   free(d->rgba);
+  free(d->luma);
   free(d->gray);
-  free(d->prev_gray);
+  free(d->row);
+  free(d->tile_changed);
   free(d->err_row0);
   free(d->err_row1);
   free(d->err_row2);
   free(d);
 }
 
-void pocket_kindle_display_set_mode(pocket_kindle_display *d, pocket_eink_waveform mode) {
-  if (d != NULL) {
-    d->mode = mode;
+void pocket_kindle_display_set_log(pocket_kindle_display *d, bool enabled) {
+  if (d == NULL) {
+    return;
   }
+  pthread_mutex_lock(&d->lock);
+  d->log = enabled;
+  pthread_mutex_unlock(&d->lock);
+}
+
+void pocket_kindle_display_set_mode(pocket_kindle_display *d, pocket_eink_waveform mode) {
+  if (d == NULL) {
+    return;
+  }
+  pthread_mutex_lock(&d->lock);
+  d->mode = mode;
+  eink_planner_set_mode(d->planner, mode);
+  pthread_cond_signal(&d->plan_wake);
+  pthread_mutex_unlock(&d->lock);
 }
 
 void pocket_kindle_display_set_dither(pocket_kindle_display *d, pocket_eink_dither dither) {
@@ -606,16 +571,10 @@ void pocket_kindle_display_set_dither(pocket_kindle_display *d, pocket_eink_dith
     return;
   }
   d->dither = dither;
-  d->force_reconvert = true;
-  d->explicit_refresh = true;
-  d->explicit_waveform = POCKET_EINK_WAVEFORM_GLR16;
-  d->explicit_flash = false;
-  /* Re-convert and display immediately even if the UI tree is still. */
-  convert_region(d, 0u, 0u, d->width, d->height);
-  memcpy(d->prev_gray, d->gray, (size_t)d->width * (size_t)d->height);
-  d->force_reconvert = false;
-  d->explicit_refresh = false;
-  submit_panel_update(d, 0u, 0u, d->width, d->height, POCKET_EINK_WAVEFORM_GLR16, false);
+  if (d->painted) {
+    present_screen(d);
+    wake_refresh(d);
+  }
 }
 
 void pocket_kindle_display_set_inverted(pocket_kindle_display *d, bool inverted) {
@@ -623,54 +582,45 @@ void pocket_kindle_display_set_inverted(pocket_kindle_display *d, bool inverted)
     return;
   }
   d->inverted = inverted;
-  convert_region(d, 0u, 0u, d->width, d->height);
-  memcpy(d->prev_gray, d->gray, (size_t)d->width * (size_t)d->height);
-  submit_panel_update(d, 0u, 0u, d->width, d->height, POCKET_EINK_WAVEFORM_GC16, true);
+  pthread_mutex_lock(&d->lock);
+  eink_planner_set_inverted(d->planner, inverted);
+  pthread_mutex_unlock(&d->lock);
+  if (d->painted) {
+    present_screen(d);
+    pocket_kindle_display_request_refresh(d, POCKET_EINK_WAVEFORM_GC16);
+  }
 }
 
-void pocket_kindle_display_request_refresh(pocket_kindle_display *d, pocket_eink_waveform waveform,
-                                           bool full_flash) {
-  if (d == NULL) {
+void pocket_kindle_display_request_refresh(pocket_kindle_display *d,
+                                           pocket_eink_waveform waveform) {
+  if (d == NULL || !d->painted) {
     return;
   }
-  convert_region(d, 0u, 0u, d->width, d->height);
-  memcpy(d->prev_gray, d->gray, (size_t)d->width * (size_t)d->height);
-  submit_panel_update(d, 0u, 0u, d->width, d->height, waveform, full_flash);
+  pthread_mutex_lock(&d->lock);
+  eink_planner_request(d->planner, waveform);
+  pthread_cond_signal(&d->plan_wake);
+  pthread_mutex_unlock(&d->lock);
 }
 
 void pocket_kindle_display_request_swipe(pocket_kindle_display *d, pocket_eink_swipe swipe) {
-  if (d != NULL) {
-    d->pending_swipe = swipe;
-  }
-}
-
-void pocket_kindle_display_poll_idle(pocket_kindle_display *d) {
-  if (d == NULL || !d->cleanup_pending) {
+  if (d == NULL) {
     return;
   }
-  uint64_t now_us = pocket_kindle_now_us();
-  if (now_us < d->cleanup_deadline_us) {
-    return;
-  }
-  uint32_t x0 = d->cleanup_x0;
-  uint32_t y0 = d->cleanup_y0;
-  uint32_t x1 = d->cleanup_x1;
-  uint32_t y1 = d->cleanup_y1;
-  d->cleanup_pending = false;
-  if (x1 > x0 && y1 > y0) {
-    submit_panel_update(d, x0, y0, x1 - x0, y1 - y0, POCKET_EINK_WAVEFORM_GLR16, false);
-  }
+  pthread_mutex_lock(&d->lock);
+  eink_planner_request_swipe(d->planner, swipe);
+  pthread_mutex_unlock(&d->lock);
 }
 
-void pocket_kindle_display_get_stats(const pocket_kindle_display *d,
-                                     pocket_kindle_eink_stats *out) {
+void pocket_kindle_display_get_stats(pocket_kindle_display *d, pocket_kindle_eink_stats *out) {
   if (d == NULL || out == NULL) {
     return;
   }
+  pthread_mutex_lock(&d->lock);
   out->refresh_count = d->refresh_count;
   out->last_refresh_us = d->last_refresh_us;
   out->mode = d->mode;
   out->last_waveform = d->last_waveform;
+  pthread_mutex_unlock(&d->lock);
   out->dither = d->dither;
   out->inverted = d->inverted;
 }
@@ -691,6 +641,8 @@ const char *pocket_eink_waveform_name(pocket_eink_waveform wf) {
     return "GCK16";
   case POCKET_EINK_WAVEFORM_GLKW16:
     return "GLKW16";
+  case POCKET_EINK_WAVEFORM_GL16:
+    return "GL16";
   default:
     return "UNKNOWN";
   }

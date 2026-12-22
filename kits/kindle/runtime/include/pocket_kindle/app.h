@@ -8,6 +8,7 @@
 
 #include "pocket_drivers.h"
 #include "pocket_kindle/bridge.h"
+#include "pocket_kindle/eink.h"
 #include "pocket_runtime.h"
 
 #ifdef __cplusplus
@@ -16,49 +17,29 @@ extern "C" {
 
 struct JSContext;
 
-/* E-Ink panel waveform policy. */
-typedef enum {
-  POCKET_EINK_WAVEFORM_AUTO = 0,
-  POCKET_EINK_WAVEFORM_A2 = 1,
-  POCKET_EINK_WAVEFORM_DU = 2,
-  POCKET_EINK_WAVEFORM_GLR16 = 3,
-  POCKET_EINK_WAVEFORM_GC16 = 4,
-  POCKET_EINK_WAVEFORM_GCK16 = 5,
-  POCKET_EINK_WAVEFORM_GLKW16 = 6,
-} pocket_eink_waveform;
-
-/* RGBA8 -> Y8 E-Ink dithering algorithm. */
-typedef enum {
-  POCKET_EINK_DITHER_NONE = 0,
-  POCKET_EINK_DITHER_BAYER4 = 1,
-  POCKET_EINK_DITHER_ATKINSON = 2,
-} pocket_eink_dither;
-
-/* Optional hardware swipe transition (MTK hwtcon). */
-typedef enum {
-  POCKET_EINK_SWIPE_NONE = 0,
-  POCKET_EINK_SWIPE_DOWN = 1,
-  POCKET_EINK_SWIPE_UP = 2,
-  POCKET_EINK_SWIPE_LEFT = 3,
-  POCKET_EINK_SWIPE_RIGHT = 4,
-} pocket_eink_swipe;
-
-/* Low-level panel operations supplied by the board host (wrapping its BSP). */
+/* Low-level panel operations supplied by the board host (wrapping its BSP).
+ * blit_y8, refresh and wait_submission are called from the display's refresh
+ * thread, wait_completed from its completion thread. */
 typedef struct {
   void *context;
   uint32_t width;
   uint32_t height;
   int32_t (*blit_y8)(void *context, uint32_t x, uint32_t y, uint32_t w, uint32_t h,
                      const uint8_t *src, size_t src_stride);
+  /* full = false drives the pixels that changed, true drives every pixel. */
   int32_t (*refresh)(void *context, uint32_t x, uint32_t y, uint32_t w, uint32_t h,
-                     pocket_eink_waveform waveform, bool full_flash, pocket_eink_swipe swipe,
+                     pocket_eink_waveform waveform, bool full, pocket_eink_swipe swipe,
                      uint32_t *out_marker);
+  /* Return once the panel driver has read the framebuffer for this marker. */
   int32_t (*wait_submission)(void *context, uint32_t marker);
-  int32_t (*wait_complete)(void *context, uint32_t marker);
+  /* Block until updates finish; store their markers and return the count, 0 on
+   * a time-out, or a negative status. */
+  int32_t (*wait_completed)(void *context, uint32_t *out_markers, uint32_t capacity);
 } pocket_kindle_panel_ops;
 
 typedef struct {
   uint64_t refresh_count;
+  /* Time from sending the last finished update to its completion. */
   uint32_t last_refresh_us;
   pocket_eink_waveform mode;
   pocket_eink_waveform last_waveform;
@@ -89,12 +70,14 @@ const pocket_display_output_v1 *pocket_kindle_display_vtable(void);
 void pocket_kindle_display_set_mode(pocket_kindle_display *display, pocket_eink_waveform mode);
 void pocket_kindle_display_set_dither(pocket_kindle_display *display, pocket_eink_dither dither);
 void pocket_kindle_display_set_inverted(pocket_kindle_display *display, bool inverted);
+/* Refresh the whole screen, GLR16 (without a flash) or GC16 (with one). */
 void pocket_kindle_display_request_refresh(pocket_kindle_display *display,
-                                           pocket_eink_waveform waveform, bool full_flash);
+                                           pocket_eink_waveform waveform);
+/* Animate the next content or requested refresh as a hardware swipe. */
 void pocket_kindle_display_request_swipe(pocket_kindle_display *display, pocket_eink_swipe swipe);
-/* Poll pending anti-ghosting Regal cleanup during idle frames. */
-void pocket_kindle_display_poll_idle(pocket_kindle_display *display);
-void pocket_kindle_display_get_stats(const pocket_kindle_display *display,
+/* Write one line per panel update to stderr. */
+void pocket_kindle_display_set_log(pocket_kindle_display *display, bool enabled);
+void pocket_kindle_display_get_stats(pocket_kindle_display *display,
                                      pocket_kindle_eink_stats *out);
 const char *pocket_eink_waveform_name(pocket_eink_waveform wf);
 const char *pocket_eink_dither_name(pocket_eink_dither dither);

@@ -64,6 +64,8 @@ static kindle_kpw5_waveform map_waveform(pocket_eink_waveform wf) {
     return KPW5_WF_A2;
   case POCKET_EINK_WAVEFORM_DU:
     return KPW5_WF_DU;
+  case POCKET_EINK_WAVEFORM_GL16:
+    return KPW5_WF_GL16;
   case POCKET_EINK_WAVEFORM_GLR16:
     return KPW5_WF_GLR16;
   case POCKET_EINK_WAVEFORM_GC16:
@@ -100,18 +102,18 @@ static int32_t panel_blit_y8(void *ctx, uint32_t x, uint32_t y, uint32_t w, uint
 }
 
 static int32_t panel_refresh(void *ctx, uint32_t x, uint32_t y, uint32_t w, uint32_t h,
-                             pocket_eink_waveform waveform, bool full_flash,
+                             pocket_eink_waveform waveform, bool full,
                              pocket_eink_swipe swipe, uint32_t *out_marker) {
   return kindle_kpw5_fb_refresh((kindle_kpw5_bsp *)ctx, x, y, w, h, map_waveform(waveform),
-                                full_flash, map_swipe(swipe), out_marker);
+                                full, map_swipe(swipe), out_marker);
 }
 
 static int32_t panel_wait_submission(void *ctx, uint32_t marker) {
   return kindle_kpw5_fb_wait_submission((kindle_kpw5_bsp *)ctx, marker);
 }
 
-static int32_t panel_wait_complete(void *ctx, uint32_t marker) {
-  return kindle_kpw5_fb_wait_complete((kindle_kpw5_bsp *)ctx, marker);
+static int32_t panel_wait_completed(void *ctx, uint32_t *out_markers, uint32_t capacity) {
+  return kindle_kpw5_fb_wait_any((kindle_kpw5_bsp *)ctx, out_markers, capacity);
 }
 
 /* ---- pocket_input_source_v1 adapter ---- */
@@ -186,6 +188,7 @@ int main(int argc, char **argv) {
   uint64_t max_frames = 0u;
   pocket_eink_dither init_dither = POCKET_EINK_DITHER_BAYER4;
   pocket_eink_waveform init_mode = POCKET_EINK_WAVEFORM_AUTO;
+  bool eink_log = false;
   bool has_tap = false;
   int32_t tap_x = 0;
   int32_t tap_y = 0;
@@ -201,6 +204,8 @@ int main(int argc, char **argv) {
       if (sscanf(argv[++i], "%d,%d", &tap_x, &tap_y) == 2) {
         has_tap = true;
       }
+    } else if (strcmp(argv[i], "--eink-log") == 0) {
+      eink_log = true;
     } else if (strcmp(argv[i], "--dither") == 0 && i + 1 < argc) {
       const char *d = argv[++i];
       if (strcmp(d, "none") == 0) {
@@ -226,7 +231,8 @@ int main(int argc, char **argv) {
     } else if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
       printf("PocketJS Kindle Paperwhite 5 host (%s)\n"
              "Usage: %s [--package app.pkb] [--frames N] [--screenshot out.pgm]\n"
-             "          [--mode auto|a2|du|glr16|gc16] [--dither none|bayer|atkinson]\n",
+             "          [--mode auto|a2|du|glr16|gc16] [--dither none|bayer|atkinson]\n"
+             "          [--eink-log]\n",
              pocket_profile.id, argv[0]);
       return 0;
     }
@@ -266,7 +272,7 @@ int main(int argc, char **argv) {
       .blit_y8 = panel_blit_y8,
       .refresh = panel_refresh,
       .wait_submission = panel_wait_submission,
-      .wait_complete = panel_wait_complete,
+      .wait_completed = panel_wait_completed,
   };
   g_app.display = pocket_kindle_display_create(&panel_ops);
   if (g_app.display == NULL) {
@@ -274,6 +280,7 @@ int main(int argc, char **argv) {
     kindle_kpw5_bsp_close(g_bsp);
     return 1;
   }
+  pocket_kindle_display_set_log(g_app.display, eink_log);
   pocket_kindle_display_set_mode(g_app.display, init_mode);
   pocket_kindle_display_set_dither(g_app.display, init_dither);
 
@@ -439,7 +446,6 @@ int main(int argc, char **argv) {
     }
 
     pocket_modules_after_frame(NULL, st);
-    pocket_kindle_display_poll_idle(g_app.display);
 
     if (g_shot_signal) {
       g_shot_signal = 0;

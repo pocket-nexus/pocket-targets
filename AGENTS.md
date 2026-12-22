@@ -197,6 +197,7 @@ build is expected.
 | SiFli staging, SCons, sftool | `kits/sifli/adapter.ts`, `flash.ts` |
 | ArtInChip Luban-Lite staging, SCons, upgcmd | `kits/aic/adapter.ts`, `flash.ts` |
 | Kindle Linux E-Ink staging, C runtime, Zig CC + Cargo, SSH deploy | `kits/kindle/adapter.ts`, `flash.ts`, `runtime/` |
+| Kindle refresh policy (what, when, which waveform) | `kits/kindle/runtime/src/eink_planner.{h,c}`; scenarios in `tests/kindle-eink-planner.c` |
 | PocketBook staging, Rust inkview host, cargo-zigbuild, USB deploy | `kits/pocketbook/adapter.ts`, `flash.ts`, `host/` |
 | One board's drivers, pins, bring-up | `targets/<board>/bsp/`, `targets/<board>/host/` |
 | One board's peripheral bridge | `targets/<board>/modules/` and its declaration in `targets/<board>/index.ts` |
