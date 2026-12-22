@@ -30,6 +30,7 @@ dependency.
 | `@pocketjs/targets/sifli-sf32lb57-mosaicox` | `sifliSf32lb57MosaicoX` | `sifli-sf32lb57-mosaicox` | SF32LB57 | js only (no `mode` option) | — |
 | `@pocketjs/targets/aic-d125-demo132` | `aicD125Demo132` | `aic-d125-demo132` | D125EDS | js only (no `mode` option) | — |
 | `@pocketjs/targets/kindle-kpw5` | `kindleKpw5` | `kindle-kpw5` | MT8110 | js only (no `mode` option) | `kindleKpw5Peripherals` |
+| `@pocketjs/targets/pocketbook` | `pocketBook` | `pocketbook` | PocketBook firmware (ARM Linux) | js only (no `compose()`) | — |
 
 The StickS3 host ID is `m5-sticks3`, not `m5stack-sticks3`; use it for
 `--target` and `pocket-targets-sync --target`. Viewports and capabilities are
@@ -84,11 +85,12 @@ pocket build --deploy -- --dry-run             # print the flash command without
   Luban-Lite accepts `--port/-p`, `--baud/-b`, `--upgcmd`, `--no-trigger`,
   `--no-reset`, `--dry-run`; Kindle Linux accepts `--host/-H`, `--dir`,
   `--no-run`, `--background/-d`, `--library`/`--no-library`, `--icon`,
-  `--kual`, `--dry-run`. Any other argument is an error. `--merged` writes the whole image at `0x0` and erases
+  `--kual`, `--dry-run`; PocketBook accepts `--mount/-m`, `--dry-run`. Any
+  other argument is an error. `--merged` writes the whole image at `0x0` and erases
   NVS; do not add it unless the user asks for a full erase-and-write.
 - **Do not edit staged output** (`dist/runtime/idf-project/`,
   `aot-workspace/`, `sifli-project/`, `aic-app/`, `kindle-project/`,
-  `autolink/`). Every build regenerates it.
+  `pocketbook-project/`, `autolink/`). Every build regenerates it.
   Change the config, the module definition or this package instead.
 - **The first build of a framework version downloads the PocketJS sources.**
   The npm framework has no native sources, so `core/pocketjs-source.ts`
@@ -195,6 +197,7 @@ build is expected.
 | SiFli staging, SCons, sftool | `kits/sifli/adapter.ts`, `flash.ts` |
 | ArtInChip Luban-Lite staging, SCons, upgcmd | `kits/aic/adapter.ts`, `flash.ts` |
 | Kindle Linux E-Ink staging, C runtime, Zig CC + Cargo, SSH deploy | `kits/kindle/adapter.ts`, `flash.ts`, `runtime/` |
+| PocketBook staging, Rust inkview host, cargo-zigbuild, USB deploy | `kits/pocketbook/adapter.ts`, `flash.ts`, `host/` |
 | One board's drivers, pins, bring-up | `targets/<board>/bsp/`, `targets/<board>/host/` |
 | One board's peripheral bridge | `targets/<board>/modules/` and its declaration in `targets/<board>/index.ts` |
 | Public exports | `package.json` `exports` and root `index.ts` |
