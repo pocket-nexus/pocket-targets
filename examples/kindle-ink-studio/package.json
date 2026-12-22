@@ -1,0 +1,10 @@
+{
+  "name": "kindle-ink-studio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "bun ../../node_modules/@pocketjs/framework/tools/pocket.ts check",
+    "build": "bun ../../node_modules/@pocketjs/framework/tools/pocket.ts build",
+    "deploy": "bun ../../node_modules/@pocketjs/framework/tools/pocket.ts build --deploy -- --host kindle"
+  }
+}
