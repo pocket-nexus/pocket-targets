@@ -13,6 +13,7 @@
 
 mod display;
 mod framebuffer;
+mod ink;
 mod input;
 mod refresh;
 #[allow(dead_code)] // The export defines every fact; the host reads some.

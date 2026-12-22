@@ -107,8 +107,9 @@ The crate is in [`kits/pocketbook/host/`](../../kits/pocketbook/host/).
   grayscale panels.
 - `refresh.rs` issues partial updates, dynamic updates while the panel is busy,
   and a cleanup partial update 200 ms after the last dynamic one. The policy is
-  `pocket_drivers::ink::InkRefresh` from PocketJS. A `Show` event invalidates
-  the buffer and requests a full refresh.
+  `InkRefresh` in `ink.rs`; it takes timestamps and the panel's busy state and
+  makes no inkview call. A `Show` event invalidates the buffer and requests a
+  full refresh.
 - `input.rs` maps keys to PocketJS button masks and touches to logical
   coordinates.
 - inkview's main thread forwards events to the program thread, which runs 30
