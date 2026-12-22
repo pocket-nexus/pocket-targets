@@ -1,12 +1,12 @@
-//! inkview adapter for the shared e-ink refresh policy.
+//! Issues the inkview updates that the policy in `ink.rs` schedules.
 
 use std::time::Instant;
 
 use inkview::screen::Screen;
 use pocket_drivers::Rect;
-use pocket_drivers::ink::{InkRefresh, InkTiming, InkUpdate};
 
 use crate::framebuffer::DirtyRect;
+use crate::ink::{InkRefresh, InkTiming, InkUpdate};
 
 pub struct Refresh {
     epoch: Instant,

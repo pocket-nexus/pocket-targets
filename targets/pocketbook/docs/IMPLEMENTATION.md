@@ -120,8 +120,8 @@ programs/pocketbook/
 
 The program inherits versioned PocketJS dependencies from the root workspace.
 **The workspace paths point into this repository's engine crates and use the
-root `Cargo.lock`.** The program uses the shared `pocket_drivers::ink`
-refresh policy; its adapter supplies `Instant` timestamps and inkview calls.
+root `Cargo.lock`.** The refresh policy is `ink.rs` in the host crate;
+`refresh.rs` supplies `Instant` timestamps and inkview calls.
 
 ```toml
 # programs/pocketbook/Cargo.toml
