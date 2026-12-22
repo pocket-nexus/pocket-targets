@@ -31,6 +31,7 @@ AOT crate.
 | [M5Stack AtomS3 / AtomS3R](./targets/m5stack-atoms3/) | ESP32-S3, PSRAM unused | 0.85" 128×128 IPS | Screen button (with peripherals module) | — | ✅ only | ESP-IDF |
 | [SiFli SF32LB57 MosaicoX](./targets/sifli-sf32lb57-mosaicox/) | SF32LB57 | 480×480 AMOLED, EPIC GPU | Touch, KEY1 | ✅ only | — | SiFli SDK (SCons) |
 | [ArtInChip D125CxR-DEMO-V1.0](./targets/aic-d125-demo132/) | D125EDS | 7" 1024×600 MIPI-DSI (`ek79007ad`), drawn as 512×300 at 2×, GE2D GPU | 5-point touch (GT911) | ✅ only | — | Luban-Lite (SCons) |
+| [Amazon Kindle Paperwhite 5](./targets/kindle-kpw5/) | MediaTek MT8110 | 6.8" 1236×1648 300 PPI Carta 1200 E-Ink (`hwtcon_v2`), drawn as 618×824 at 2× | 5-point touch (`pt_mt`), power key | ✅ only | — | Kindle Linux (Zig CC + Cargo) |
 
 **One AtomS3 image runs on both the AtomS3 and the AtomS3R**: the BSP reads the
 chip package from eFuse at boot and selects that board's pins and chips. The
@@ -49,6 +50,7 @@ RAM.
 | AtomS3 / AtomS3R | `@pocketjs/targets/m5stack-atoms3` | `m5stackAtomS3` | `m5stack-atoms3` | 128×128 | `m5stackAtomS3Peripherals` |
 | MosaicoX | `@pocketjs/targets/sifli-sf32lb57-mosaicox` | `sifliSf32lb57MosaicoX` | `sifli-sf32lb57-mosaicox` | 480×480 | — |
 | D125CxR-DEMO-V1.0 | `@pocketjs/targets/aic-d125-demo132` | `aicD125Demo132` | `aic-d125-demo132` | 512×300, density 2 | — |
+| Kindle Paperwhite 5 | `@pocketjs/targets/kindle-kpw5` | `kindleKpw5` | `kindle-kpw5` | 618×824, density 2 | `kindleKpw5Peripherals` |
 
 Each M5Stack board also exports its BSP as a native module
 (`m5stackTab5Bsp`, `m5stackStickS3Bsp`, …) and, on the boards whose
@@ -63,6 +65,7 @@ module as `aicD125Demo132Bsp`.
 | `m5stackTab5Peripherals` | INA226 bus voltage and current, RX8130CE RTC, BMI270 IMU, CPU temperature, USB-C / USB-A / headphone detect, panel IC, SD card listing, RS485 text, I2C scan; requests for switches, backlight, sleep and power-off |
 | `m5stackStickS3Peripherals` | Front and side keys with ISR timestamps, PM1 battery level, charging and power-key clicks, BMI270 IMU, microphone level, speaker tones, brightness, NVS-backed values |
 | `m5stackAtomS3Peripherals` | Button click / hold as `POCKET_BTN_CIRCLE` / `POCKET_BTN_CROSS`, MPU6886 or BMI270 IMU, IR NEC transmit, I2C scan, Wi-Fi scan, UART monitor, PWM, ADC, USB Serial/JTAG |
+| `kindleKpw5Peripherals` | Battery level/charging/voltage/temp/cycles, EPDC panel temp/VCOM/waveform, E-Ink refresh count/latency/mode/dither/inversion, dual-tone cold/warm frontlight (`frontlight` / `warmth` requests), touch pressure & major radius, system wall clock |
 
 </details>
 
@@ -142,6 +145,7 @@ the adapter derives a new host contract that includes them.
 | ESP32-P4 boards | The Rust toolchain pinned by PocketJS's `rust-toolchain.toml`, with the `riscv32imafc-unknown-none-elf` target |
 | SiFli boards | [SiFli SDK](https://github.com/OpenSiFli/SiFli-SDK) (`SIFLI_SDK` set, or its `export.sh` sourced), `scons`, Rust target `thumbv8m.main-none-eabihf`, [`sftool`](https://github.com/OpenSiFli/sftool) |
 | ArtInChip D125 boards | ArtInChip Luban-Lite 1.3.3 (`LUBAN_LITE_ROOT` set, or installed at `~/luban-lite`), `scons`, Rust target `riscv32imafc-unknown-none-elf`, `upgcmd` (ships in `$LUBAN_LITE_ROOT/tools/scripts/upgcmd`) |
+| Kindle Paperwhite 5 | [Zig](https://ziglang.org/) (`zig` on `PATH`), Rust target `armv7-unknown-linux-gnueabihf`, root SSH access to the Kindle (`ssh kindle`) |
 
 Rust is needed in both modes: JS builds compile the PocketJS runtime archive
 from source, AOT builds also compile the app library. The build adapters
@@ -200,7 +204,8 @@ export default defineHostConfig({
 ```
 
 [`examples/tab5-hello`](./examples/tab5-hello/) is a complete touch app for
-the Tab5.
+the Tab5; [`examples/kindle-ink-studio`](./examples/kindle-ink-studio/) is an
+E-Ink showcase studio for the Kindle Paperwhite 5.
 
 ### 3. Build and flash
 
@@ -213,18 +218,18 @@ pocket build --deploy -- --port /dev/cu.usbmodem101  # build, then flash over US
 `pocket build` writes to `dist/runtime/` beside the config unless `--out`
 names another directory. The staged native project stays there for
 inspection: `idf-project/`, `idf-build/` and, in AOT mode, `aot-workspace/`
-(ESP-IDF); `sifli-project/` (SiFli); `aic-app/` (ArtInChip Luban-Lite). A changed `sdkconfig.defaults`,
+(ESP-IDF); `sifli-project/` (SiFli); `aic-app/` (ArtInChip Luban-Lite); `kindle-project/` (Kindle Linux). A changed `sdkconfig.defaults`,
 `proj.conf`, or `defconfig` triggers a clean reconfigure on the next build.
 
 Arguments after `--` go to the flasher:
 
-| ESP-IDF (`esptool`) | SiFli (`sftool`) | ArtInChip (`upgcmd`) |
-| --- | --- | --- |
-| `--port <dev>` / `-p` (default `$ESPPORT`, or esptool auto-detect) | `--port <dev>` / `-p` (required; default `$SIFLI_PORT` or `$SFTOOL_PORT`) | `--port <dev>` / `-p` (optional UART0 for `aicupg`; default `$AIC_PORT`) |
-| `--baud <rate>` / `-b` (default 460800) | `--baud <rate>` / `-b` (default 1000000) | `--baud <rate>` / `-b` (default 115200) |
-| `--merged`: write the merged image at `0x0` (erases NVS) | `--with-bootloader`: also flash the bootloader | `--no-trigger`: skip UART0 `aicupg` trigger; `--no-reset`: skip reset |
-| `--esptool <cmd>` (or `$POCKET_ESPTOOL`) | `--sftool <cmd>` (or `$POCKET_SFTOOL`) | `--upgcmd <cmd>` (or `$POCKET_AIC_UPGCMD`) |
-| `--dry-run`: print the command only | `--dry-run`: print the command only | `--dry-run`: print the command only |
+| ESP-IDF (`esptool`) | SiFli (`sftool`) | ArtInChip (`upgcmd`) | Kindle Linux (`ssh` / `scp`) |
+| --- | --- | --- | --- |
+| `--port <dev>` / `-p` (default `$ESPPORT`, or esptool auto-detect) | `--port <dev>` / `-p` (required; default `$SIFLI_PORT` or `$SFTOOL_PORT`) | `--port <dev>` / `-p` (optional UART0 for `aicupg`; default `$AIC_PORT`) | `--host <ssh-host>` / `-H` (default `$KINDLE_HOST` or `kindle`) |
+| `--baud <rate>` / `-b` (default 460800) | `--baud <rate>` / `-b` (default 1000000) | `--baud <rate>` / `-b` (default 115200) | `--dir <remote-dir>` (default `/mnt/us/pocketjs/<output>`) |
+| `--merged`: write the merged image at `0x0` (erases NVS) | `--with-bootloader`: also flash the bootloader | `--no-trigger`: skip UART0 `aicupg` trigger; `--no-reset`: skip reset | `--library` / `--no-library` (default on: install `/mnt/us/documents/<Title>.sh` + `--icon <png>`), `--kual` |
+| `--esptool <cmd>` (or `$POCKET_ESPTOOL`) | `--sftool <cmd>` (or `$POCKET_SFTOOL`) | `--upgcmd <cmd>` (or `$POCKET_AIC_UPGCMD`) | `--no-run`, `--background` / `-d` |
+| `--dry-run`: print the command only | `--dry-run`: print the command only | `--dry-run`: print the command only | `--dry-run`: print the commands only |
 
 Without `--merged`, the ESP-IDF deploy writes each segment from
 `flasher_args.json` at its own offset and leaves NVS data in place.
@@ -280,6 +285,13 @@ export default defineHostConfig({
 | `projConf` | `CONFIG_…` lines merged last into `proj.conf` |
 | `host` | Another `pocket.host.json` |
 | `linkerOrderFile` | Linker section ordering file (`-Wl,--section-ordering-file=`) |
+
+| Kindle `compose()` option | Effect |
+| --- | --- |
+| `modules` | Extra `PocketNativeModule`s (e.g. `kindleKpw5Peripherals` or a custom C pixel module) |
+| `cflags`, `ldflags`, `defines` | Extra compiler/linker flags and preprocessor defines |
+| `host` | Another `pocket.host.json` |
+| `sshHost` | Override default SSH host alias for `--deploy` |
 
 ### Your own native plugin
 
@@ -416,6 +428,7 @@ yet.**
 | `m5_bsp_stopwatch` | M5Stack StopWatch | [README](./targets/m5stack-stopwatch/bsp/m5_bsp_stopwatch/README.md) |
 | `m5_bsp_sticks3` | M5Stack StickS3 | [README](./targets/m5stack-sticks3/bsp/m5_bsp_sticks3/README.md) |
 | `m5_bsp_atoms3` | M5Stack AtomS3 / AtomS3R | [README](./targets/m5stack-atoms3/bsp/m5_bsp_atoms3/README.md) |
+| `kindle_kpw5_bsp` | Amazon Kindle Paperwhite 5 | [README](./targets/kindle-kpw5/bsp/README.md) |
 
 Add the component directory to `EXTRA_COMPONENT_DIRS` and `REQUIRES` it. The
 APIs return ESP-IDF handles (`esp_lcd_panel_handle_t`,
@@ -435,8 +448,9 @@ kits/
     bridge.ts              connectDevice() for JS mode
   sifli/                   SiFli SCons adapter and sftool helpers
   aic/                     ArtInChip Luban-Lite SCons adapter and upgcmd helpers
+  kindle/                  Kindle Linux E-Ink adapter, C runtime host, Zig CC + Cargo builder, SSH/Library deploy helpers
 targets/<board>/
-  index.ts                 native modules + board target (createEspIdfBoardTarget / createSifliBoardTarget / createAicBoardTarget)
+  index.ts                 native modules + board target (createEspIdfBoardTarget / createSifliBoardTarget / createAicBoardTarget / createKindleBoardTarget)
   pocket.host.json         host contract: viewport, cadences, capabilities
   bsp/                     board support (plain ESP-IDF component, or SiFli board package)
   host/main.c              firmware entry: bring-up, pocket_app config, pocket_modules_* calls
@@ -444,6 +458,7 @@ targets/<board>/
   partitions.csv, sdkconfig.defaults / proj.conf
 tools/sync.ts              pocket-targets-sync CLI
 examples/tab5-hello/       minimal touch app for the Tab5
+examples/kindle-ink-studio/ E-Ink showcase studio for Kindle Paperwhite 5
 tests/                     bun test suites
 ```
 

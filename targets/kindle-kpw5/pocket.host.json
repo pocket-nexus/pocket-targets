@@ -1,0 +1,21 @@
+{
+  "format": "pocket-host/2",
+  "id": "kindle-kpw5",
+  "platform": "kindle-linux",
+  "form": "takeover",
+  "cadences": [20, 30],
+  "display": {
+    "logicalViewports": [[618, 824]],
+    "presentations": ["native"],
+    "rasterDensity": 2,
+    "animation": "still"
+  },
+  "panel": {
+    "primary": [1236, 1648]
+  },
+  "capabilities": ["input.buttons", "input.touch", "text.glyphs.baked"],
+  "input": {
+    "touchContacts": 5,
+    "coordinateBits": 10
+  }
+}

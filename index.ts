@@ -62,3 +62,22 @@ export {
   aicD125Demo132,
   aicD125Demo132Bsp,
 } from "./targets/aic-d125-demo132/index.ts";
+export {
+  createKindleBoardTarget,
+  deployKindleBuild,
+  parseKindleDeployArgs,
+  pocketKindleRuntimeModule,
+  renderKindleLauncherScript,
+  renderKindleLibraryScriptlet,
+  stageKindleProject,
+  type ComposeKindleOptions,
+  type KindleBoardSpec,
+  type ParsedKindleDeployArgs,
+  type StagedKindleProject,
+} from "./kits/kindle/index.ts";
+export {
+  kindleKpw5,
+  kindleKpw5Bsp,
+  kindleKpw5Host,
+  kindleKpw5Peripherals,
+} from "./targets/kindle-kpw5/index.ts";

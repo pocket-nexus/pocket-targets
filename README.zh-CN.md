@@ -27,6 +27,7 @@
 | [M5Stack AtomS3 / AtomS3R](./targets/m5stack-atoms3/) | ESP32-S3，不使用 PSRAM | 0.85" 128×128 IPS | 屏幕按键（需外设模块） | — | ✅ 仅 AOT | ESP-IDF |
 | [SiFli SF32LB57 MosaicoX](./targets/sifli-sf32lb57-mosaicox/) | SF32LB57 | 480×480 AMOLED，EPIC GPU | 触摸、KEY1 | ✅ 仅 JS | — | SiFli SDK（SCons） |
 | [ArtInChip D125CxR-DEMO-V1.0](./targets/aic-d125-demo132/) | D125EDS | 7" 1024×600 MIPI-DSI（`ek79007ad`），按 2× 绘制为 512×300，GE2D GPU | 5 点触摸（GT911） | ✅ 仅 JS | — | Luban-Lite（SCons） |
+| [Amazon Kindle Paperwhite 5](./targets/kindle-kpw5/) | MediaTek MT8110 | 6.8" 1236×1648 300 PPI Carta 1200 墨水屏（`hwtcon_v2`），按 2× 绘制为 618×824 | 5 点触摸（`pt_mt`）、电源键 | ✅ 仅 JS | — | Kindle Linux（Zig CC + Cargo） |
 
 **同一个 AtomS3 固件可同时运行在 AtomS3 和 AtomS3R 上**：BSP 在启动时从 eFuse 读取芯片封装，
 据此选择对应板子的引脚和芯片。AtomS3 目标只支持 AOT，因为 QuickJS guest 放不进内部 RAM。
@@ -43,6 +44,7 @@
 | AtomS3 / AtomS3R | `@pocketjs/targets/m5stack-atoms3` | `m5stackAtomS3` | `m5stack-atoms3` | 128×128 | `m5stackAtomS3Peripherals` |
 | MosaicoX | `@pocketjs/targets/sifli-sf32lb57-mosaicox` | `sifliSf32lb57MosaicoX` | `sifli-sf32lb57-mosaicox` | 480×480 | — |
 | D125CxR-DEMO-V1.0 | `@pocketjs/targets/aic-d125-demo132` | `aicD125Demo132` | `aic-d125-demo132` | 512×300，密度 2 | — |
+| Kindle Paperwhite 5 | `@pocketjs/targets/kindle-kpw5` | `kindleKpw5` | `kindle-kpw5` | 618×824，密度 2 | `kindleKpw5Peripherals` |
 
 每块 M5Stack 板子还把自己的 BSP 导出为原生模块（`m5stackTab5Bsp`、`m5stackStickS3Bsp` 等）；
 外设代码需要屏幕或触摸句柄的板子，还会导出宿主模块（`m5stackTab5Host`、`m5stackStopwatchHost`、
@@ -54,6 +56,7 @@
 | `m5stackTab5Peripherals` | INA226 总线电压与电流、RX8130CE RTC、BMI270 IMU、CPU 温度、USB-C / USB-A / 耳机插入检测、屏幕面板型号、SD 卡目录、RS485 文本、I2C 扫描；以及开关、背光、休眠、关机等请求 |
 | `m5stackStickS3Peripherals` | 带中断时间戳的正面/侧面按键、PM1 电量、充电状态与电源键点击、BMI270 IMU、麦克风电平、扬声器音调、亮度、NVS 持久化数值 |
 | `m5stackAtomS3Peripherals` | 按键单击 / 长按映射为 `POCKET_BTN_CIRCLE` / `POCKET_BTN_CROSS`、MPU6886 或 BMI270 IMU、红外 NEC 发射、I2C 扫描、Wi-Fi 扫描、UART 监视、PWM、ADC、USB Serial/JTAG |
+| `kindleKpw5Peripherals` | 电量/充电/电压/温度/循环次数、EPDC 面板温度/VCOM/波形、墨水屏刷新次数/耗时/波形模式/抖动/反色状态、双色温冷暖前光（`frontlight` / `warmth` 请求）、触摸压力与接触面积、系统时钟 |
 
 </details>
 
@@ -125,6 +128,7 @@ flowchart TB
 | ESP32-P4 板子 | PocketJS `rust-toolchain.toml` 固定的 Rust 工具链，并安装 `riscv32imafc-unknown-none-elf` target |
 | SiFli 板子 | [SiFli SDK](https://github.com/OpenSiFli/SiFli-SDK)（设置 `SIFLI_SDK`，或已 source 其 `export.sh`）、`scons`、Rust target `thumbv8m.main-none-eabihf`、[`sftool`](https://github.com/OpenSiFli/sftool) |
 | ArtInChip D125 板子 | ArtInChip Luban-Lite 1.3.3（设置 `LUBAN_LITE_ROOT`，或安装在 `~/luban-lite`）、`scons`、Rust target `riscv32imafc-unknown-none-elf`、`upgcmd`（位于 `$LUBAN_LITE_ROOT/tools/scripts/upgcmd`） |
+| Kindle Paperwhite 5 | [Zig](https://ziglang.org/)（`zig` 在 `PATH` 中）、Rust target `armv7-unknown-linux-gnueabihf`、已获取 root SSH 访问权限的 Kindle（`ssh kindle`） |
 
 两种模式都需要 Rust：JS 构建会从源码编译 PocketJS 运行时静态库，AOT 构建还会编译应用库。
 当 `idf.py` 或 `scons` 不在 `PATH` 中时，构建适配器会自行 source `$IDF_PATH/export.sh`
@@ -178,7 +182,7 @@ export default defineHostConfig({
 });
 ```
 
-[`examples/tab5-hello`](./examples/tab5-hello/) 是一个完整的 Tab5 触摸示例应用。
+[`examples/tab5-hello`](./examples/tab5-hello/) 是一个完整的 Tab5 触摸示例应用；[`examples/kindle-ink-studio`](./examples/kindle-ink-studio/) 是面向 Kindle Paperwhite 5 的墨水屏交互创意工作室示例。
 
 ### 3. 构建与烧录
 
@@ -190,18 +194,18 @@ pocket build --deploy -- --port /dev/cu.usbmodem101  # 构建后通过 USB 烧�
 
 `pocket build` 默认输出到配置文件旁的 `dist/runtime/`，可用 `--out` 指定其他目录。
 生成的原生工程保留在该目录下便于排查：ESP-IDF 为 `idf-project/`、`idf-build/`，AOT 模式还有
-`aot-workspace/`；SiFli 为 `sifli-project/`；ArtInChip Luban-Lite 为 `aic-app/`。`sdkconfig.defaults`、`proj.conf` 或 `defconfig` 发生变化时，
+`aot-workspace/`；SiFli 为 `sifli-project/`；ArtInChip Luban-Lite 为 `aic-app/`；Kindle Linux 为 `kindle-project/`。`sdkconfig.defaults`、`proj.conf` 或 `defconfig` 发生变化时，
 下一次构建会清除旧配置并重新配置。
 
 `--` 之后的参数传给烧录工具：
 
-| ESP-IDF（`esptool`） | SiFli（`sftool`） | ArtInChip（`upgcmd`） |
-| --- | --- | --- |
-| `--port <dev>` / `-p`（默认 `$ESPPORT`，否则由 esptool 自动探测） | `--port <dev>` / `-p`（必填；默认 `$SIFLI_PORT` 或 `$SFTOOL_PORT`） | `--port <dev>` / `-p`（可选 UART0，用于触发 `aicupg`；默认 `$AIC_PORT`） |
-| `--baud <rate>` / `-b`（默认 460800） | `--baud <rate>` / `-b`（默认 1000000） | `--baud <rate>` / `-b`（默认 115200） |
-| `--merged`：把合并镜像写到 `0x0`（会擦除 NVS） | `--with-bootloader`：同时烧录 bootloader | `--no-trigger`：跳过 UART0 `aicupg` 触发；`--no-reset`：跳过复位 |
-| `--esptool <cmd>`（或 `$POCKET_ESPTOOL`） | `--sftool <cmd>`（或 `$POCKET_SFTOOL`） | `--upgcmd <cmd>`（或 `$POCKET_AIC_UPGCMD`） |
-| `--dry-run`：只打印命令 | `--dry-run`：只打印命令 | `--dry-run`：只打印命令 |
+| ESP-IDF（`esptool`） | SiFli（`sftool`） | ArtInChip（`upgcmd`） | Kindle Linux（`ssh` / `scp`） |
+| --- | --- | --- | --- |
+| `--port <dev>` / `-p`（默认 `$ESPPORT`，否则由 esptool 自动探测） | `--port <dev>` / `-p`（必填；默认 `$SIFLI_PORT` 或 `$SFTOOL_PORT`） | `--port <dev>` / `-p`（可选 UART0，用于触发 `aicupg`；默认 `$AIC_PORT`） | `--host <ssh-host>` / `-H`（默认 `$KINDLE_HOST` 或 `kindle`） |
+| `--baud <rate>` / `-b`（默认 460800） | `--baud <rate>` / `-b`（默认 1000000） | `--baud <rate>` / `-b`（默认 115200） | `--dir <remote-dir>`（默认 `/mnt/us/pocketjs/<output>`） |
+| `--merged`：把合并镜像写到 `0x0`（会擦除 NVS） | `--with-bootloader`：同时烧录 bootloader | `--no-trigger`：跳过 UART0 `aicupg` 触发；`--no-reset`：跳过复位 | `--library` / `--no-library`（默认开启：写入 `/mnt/us/documents/<Title>.sh` 及 `--icon <png>`），`--kual` |
+| `--esptool <cmd>`（或 `$POCKET_ESPTOOL`） | `--sftool <cmd>`（或 `$POCKET_SFTOOL`） | `--upgcmd <cmd>`（或 `$POCKET_AIC_UPGCMD`） | `--no-run`、`--background` / `-d` |
+| `--dry-run`：只打印命令 | `--dry-run`：只打印命令 | `--dry-run`：只打印命令 | `--dry-run`：只打印命令 |
 
 不加 `--merged` 时，ESP-IDF 烧录按 `flasher_args.json` 把每个分段写到各自偏移，NVS 数据保持不变。
 
@@ -255,6 +259,13 @@ export default defineHostConfig({
 | `projConf` | 最后合并进 `proj.conf` 的 `CONFIG_…` 配置行 |
 | `host` | 改用另一份 `pocket.host.json` |
 | `linkerOrderFile` | 链接段排序文件（`-Wl,--section-ordering-file=`） |
+
+| Kindle `compose()` 选项 | 作用 |
+| --- | --- |
+| `modules` | 额外的 `PocketNativeModule`（如 `kindleKpw5Peripherals` 或自定义 C 像素画布模块） |
+| `cflags`、`ldflags`、`defines` | 额外的编译/链接参数与宏定义 |
+| `host` | 改用另一份 `pocket.host.json` |
+| `sshHost` | 覆盖 `--deploy` 默认的 SSH 主机别名 |
 
 ### 你自己的原生插件
 
@@ -378,6 +389,7 @@ Bare 模式下的 ESP-IDF 工程还需要在 `autolink.cmake` 之后、`project(
 | `m5_bsp_stopwatch` | M5Stack StopWatch | [README](./targets/m5stack-stopwatch/bsp/m5_bsp_stopwatch/README.md) |
 | `m5_bsp_sticks3` | M5Stack StickS3 | [README](./targets/m5stack-sticks3/bsp/m5_bsp_sticks3/README.md) |
 | `m5_bsp_atoms3` | M5Stack AtomS3 / AtomS3R | [README](./targets/m5stack-atoms3/bsp/m5_bsp_atoms3/README.md) |
+| `kindle_kpw5_bsp` | Amazon Kindle Paperwhite 5 | [README](./targets/kindle-kpw5/bsp/README.md) |
 
 把组件目录加入 `EXTRA_COMPONENT_DIRS` 并在 `REQUIRES` 中声明即可。这些 API 返回 ESP-IDF 句柄
 （`esp_lcd_panel_handle_t`、`esp_lcd_touch_handle_t`、`i2c_master_bus_handle_t` 等）。
@@ -395,8 +407,9 @@ kits/
     bridge.ts              JS 模式的 connectDevice()
   sifli/                   SiFli SCons 适配器与 sftool 辅助
   aic/                     ArtInChip Luban-Lite SCons 适配器与 upgcmd 辅助
+  kindle/                  Kindle Linux 墨水屏适配器、C 运行时宿主、Zig CC + Cargo 构建与 SSH/图书库部署辅助
 targets/<board>/
-  index.ts                 原生模块 + 板子目标（createEspIdfBoardTarget / createSifliBoardTarget / createAicBoardTarget）
+  index.ts                 原生模块 + 板子目标（createEspIdfBoardTarget / createSifliBoardTarget / createAicBoardTarget / createKindleBoardTarget）
   pocket.host.json         宿主契约：视口、刷新节奏、能力
   bsp/                     板级支持（普通 ESP-IDF 组件，或 SiFli 板级包）
   host/main.c              固件入口：硬件初始化、pocket_app 配置、pocket_modules_* 调用
@@ -404,6 +417,7 @@ targets/<board>/
   partitions.csv、sdkconfig.defaults / proj.conf
 tools/sync.ts              pocket-targets-sync 命令行
 examples/tab5-hello/       Tab5 最小触摸示例
+examples/kindle-ink-studio/ Kindle Paperwhite 5 墨水屏创意工作室示例
 tests/                     bun test 测试
 ```
 

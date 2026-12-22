@@ -29,6 +29,7 @@ dependency.
 | `@pocketjs/targets/m5stack-atoms3` | `m5stackAtomS3` | `m5stack-atoms3` | ESP32-S3 | aot only | `m5stackAtomS3Peripherals` |
 | `@pocketjs/targets/sifli-sf32lb57-mosaicox` | `sifliSf32lb57MosaicoX` | `sifli-sf32lb57-mosaicox` | SF32LB57 | js only (no `mode` option) | — |
 | `@pocketjs/targets/aic-d125-demo132` | `aicD125Demo132` | `aic-d125-demo132` | D125EDS | js only (no `mode` option) | — |
+| `@pocketjs/targets/kindle-kpw5` | `kindleKpw5` | `kindle-kpw5` | MT8110 | js only (no `mode` option) | `kindleKpw5Peripherals` |
 
 The StickS3 host ID is `m5-sticks3`, not `m5stack-sticks3`; use it for
 `--target` and `pocket-targets-sync --target`. Viewports and capabilities are
@@ -81,10 +82,13 @@ pocket build --deploy -- --dry-run             # print the flash command without
   `--merged`, `--esptool`, `--dry-run`; SiFli accepts `--port/-p` (required),
   `--baud/-b`, `--with-bootloader`, `--sftool`, `--dry-run`; ArtInChip
   Luban-Lite accepts `--port/-p`, `--baud/-b`, `--upgcmd`, `--no-trigger`,
-  `--no-reset`, `--dry-run`. Any other argument is an error. `--merged` writes the whole image at `0x0` and erases
+  `--no-reset`, `--dry-run`; Kindle Linux accepts `--host/-H`, `--dir`,
+  `--no-run`, `--background/-d`, `--library`/`--no-library`, `--icon`,
+  `--kual`, `--dry-run`. Any other argument is an error. `--merged` writes the whole image at `0x0` and erases
   NVS; do not add it unless the user asks for a full erase-and-write.
 - **Do not edit staged output** (`dist/runtime/idf-project/`,
-  `aot-workspace/`, `sifli-project/`, `autolink/`). Every build regenerates it.
+  `aot-workspace/`, `sifli-project/`, `aic-app/`, `kindle-project/`,
+  `autolink/`). Every build regenerates it.
   Change the config, the module definition or this package instead.
 - **The first build of a framework version downloads the PocketJS sources.**
   The npm framework has no native sources, so `core/pocketjs-source.ts`
@@ -107,7 +111,8 @@ pass it to `compose({ modules })`.
 - `root: import.meta.dir`; relative paths in the spec resolve against it.
 - `depends` lists the board module whose headers you include:
   `m5stackTab5Host` (`m5_target/tab5.h`), `m5stackStopwatchHost`,
-  `m5stackCoreP4XHost`, or a `…Bsp` module.
+  `m5stackCoreP4XHost`, `kindleKpw5Host` (`kindle_kpw5_host.h`), or a `…Bsp`
+  module.
 - Hook values are C function names (valid C identifiers). Signatures:
 
   | Hook | Signature |
@@ -189,6 +194,7 @@ build is expected.
 | AOT host crate (Rust) | `kits/esp-idf/rust/pocket_app_aot*/` |
 | SiFli staging, SCons, sftool | `kits/sifli/adapter.ts`, `flash.ts` |
 | ArtInChip Luban-Lite staging, SCons, upgcmd | `kits/aic/adapter.ts`, `flash.ts` |
+| Kindle Linux E-Ink staging, C runtime, Zig CC + Cargo, SSH deploy | `kits/kindle/adapter.ts`, `flash.ts`, `runtime/` |
 | One board's drivers, pins, bring-up | `targets/<board>/bsp/`, `targets/<board>/host/` |
 | One board's peripheral bridge | `targets/<board>/modules/` and its declaration in `targets/<board>/index.ts` |
 | Public exports | `package.json` `exports` and root `index.ts` |
