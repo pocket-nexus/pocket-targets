@@ -300,6 +300,38 @@ export default defineHostConfig({
 | `host` | Another `pocket.host.json` |
 | `sshHost` | Override default SSH host alias for `--deploy` |
 
+### Kindle E-Ink refresh
+
+The Kindle runtime chooses the rectangle, waveform and time of every panel
+update from the pixels that changed; the app draws and does not manage
+refreshes. Changed 16×16 tiles that touch each other form a group:
+
+| Content | Update |
+| --- | --- |
+| A group of black/white changes | `DU`, changed pixels only |
+| A group that includes grays | `GL16`, changed pixels only |
+| A group that keeps changing within 280 ms (drawing, scrolling, animation) | Black/white preview of the changed pixels: `A2` where the same pixels keep flipping, `DU` otherwise |
+| Preview pixels, 0.5 s after the last change around them, or after 1 s next to content that keeps changing | `GL16`, restoring their grays |
+| Tiles with ghosting: 0.5 s after motion, 3 s after other changes, at the latest 10 s after it appeared | `GLR16`, every pixel of those tiles |
+| 30% or more of the screen in one frame | One `GLR16` update of the changed area, every pixel |
+| Every sixth `GLR16` update of the same area | `GC16` instead, which flashes |
+
+In dark mode `GLKW16` and `GCK16` replace `GLR16` and `GC16`. Updates are sent
+and awaited on separate threads, so the app keeps running while the panel is
+busy; content that changes again before the panel is done is sent once, with its
+newest pixels.
+
+| Request | Effect |
+| --- | --- |
+| `eink.refresh full` | Refresh the whole screen with `GC16` |
+| `eink.refresh partial` | Refresh the whole screen with `GLR16`, without a flash |
+| `eink.mode auto` | The rules above (default) |
+| `eink.mode a2`, `eink.mode du` | Draw every change in black and white with that waveform; grays and ghosting stay as they are until the mode changes |
+| `eink.mode glr16`, `eink.mode gc16` | Refresh every pixel of the changed tiles with that waveform |
+| `eink.dither none`, `bayer`, `atkinson` | Gray conversion |
+| `eink.invert 0`, `eink.invert 1` | Dark mode |
+| `eink.swipe left`, `right`, `up`, `down` | Animate the next content or requested refresh |
+
 ### Your own native plugin
 
 ```ts

@@ -23,6 +23,18 @@ with a custom native pixel module (`native/ink_canvas.c`) updated in-place via
      (`AUTO`, `A2`, `DU`, `GLR16`, `GC16`), **MTK Hardware Swipe**, **Eclipse Dark Mode**,
      **Dual-Tone Cold + Warm Frontlight** (`fp9966`), and live KPW5 hardware telemetry.
 
+## Inspecting refreshes
+
+`--eink-log` prints one line per panel update with its time in milliseconds,
+reason, waveform, mode, rectangle and number of changed pixels:
+
+```sh
+ssh kindle /mnt/us/pocketjs/ink-atelier/ink-atelier.sh --eink-log
+```
+
+The refresh rules are described in the
+[repository README](../../README.md#kindle-e-ink-refresh).
+
 ## Build and deploy
 
 ```sh

@@ -90,13 +90,23 @@ uint32_t kindle_kpw5_fb_stride(const kindle_kpw5_bsp *bsp);
 int32_t kindle_kpw5_fb_blit_y8(kindle_kpw5_bsp *bsp, uint32_t x, uint32_t y, uint32_t w,
                                uint32_t h, const uint8_t *src, size_t src_stride);
 
-/* Submit an `MXCFB_SEND_UPDATE_MTK` refresh on `/dev/fb0`. */
+/* Submit an `MXCFB_SEND_UPDATE_MTK` refresh on `/dev/fb0`.
+ *
+ * `full` selects `UPDATE_MODE_FULL`, which drives every pixel of the rectangle.
+ * Otherwise only the pixels whose gray level differs from the last update are
+ * driven. DU and A2 can only reach black and white: write 0 or 255 for every
+ * pixel the update changes. */
 int32_t kindle_kpw5_fb_refresh(kindle_kpw5_bsp *bsp, uint32_t x, uint32_t y, uint32_t w,
-                               uint32_t h, kindle_kpw5_waveform waveform, bool full_flash,
+                               uint32_t h, kindle_kpw5_waveform waveform, bool full,
                                kindle_kpw5_swipe swipe, uint32_t *out_marker);
 
 int32_t kindle_kpw5_fb_wait_submission(kindle_kpw5_bsp *bsp, uint32_t marker);
 int32_t kindle_kpw5_fb_wait_complete(kindle_kpw5_bsp *bsp, uint32_t marker);
+/* Wait until any update finishes (`MXCFB_WAIT_FOR_ANY_UPDATE_COMPLETE_MTK`).
+ * Stores up to 64 finished markers and returns their count, 0 after 2 s without
+ * one, or a negative errno. Other processes' markers are reported too. May be
+ * called while another thread submits updates. */
+int32_t kindle_kpw5_fb_wait_any(kindle_kpw5_bsp *bsp, uint32_t *out_markers, uint32_t capacity);
 int32_t kindle_kpw5_panel_info_get(kindle_kpw5_bsp *bsp, kindle_kpw5_panel_info *out);
 
 /* Poll touch and power-key evdev streams non-blockingly. */

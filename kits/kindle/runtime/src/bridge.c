@@ -600,13 +600,9 @@ bool pocket_kindle_handle_builtin_request(pocket_app *app, const pocket_app_requ
   if (req_name_eq(request, "eink.refresh")) {
     size_t len = 0u;
     const char *arg = req_second_word(request, &len);
-    if (word_eq(arg, len, "fast")) {
-      pocket_kindle_display_request_refresh(app->display, POCKET_EINK_WAVEFORM_DU, false);
-    } else if (word_eq(arg, len, "partial") || word_eq(arg, len, "regal")) {
-      pocket_kindle_display_request_refresh(app->display, POCKET_EINK_WAVEFORM_GLR16, false);
-    } else {
-      pocket_kindle_display_request_refresh(app->display, POCKET_EINK_WAVEFORM_GC16, true);
-    }
+    const bool regal = word_eq(arg, len, "partial") || word_eq(arg, len, "regal");
+    pocket_kindle_display_request_refresh(
+        app->display, regal ? POCKET_EINK_WAVEFORM_GLR16 : POCKET_EINK_WAVEFORM_GC16);
     return true;
   }
   if (req_name_eq(request, "eink.swipe")) {
