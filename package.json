@@ -11,7 +11,7 @@
   "bugs": {
     "url": "https://github.com/pocket-nexus/pocket-targets/issues"
   },
-  "description": "Board targets for PocketJS: BSPs, a JS/AOT firmware host, composable native modules, and ESP-IDF / SiFli / ArtInChip Luban-Lite build and flash adapters.",
+  "description": "Board targets for PocketJS: BSPs, a JS/AOT firmware host, composable native modules, and ESP-IDF / SiFli / ArtInChip Luban-Lite / Kindle Linux build and flash adapters.",
   "keywords": [
     "pocketjs",
     "embedded-ui",
@@ -23,6 +23,9 @@
     "artinchip",
     "luban-lite",
     "d125",
+    "kindle",
+    "e-ink",
+    "kpw5",
     "m5stack",
     "bsp",
     "firmware"
@@ -54,6 +57,7 @@
     "./kits/esp-idf": "./kits/esp-idf/index.ts",
     "./kits/sifli": "./kits/sifli/index.ts",
     "./kits/aic": "./kits/aic/index.ts",
+    "./kits/kindle": "./kits/kindle/index.ts",
     "./m5stack-tab5": "./targets/m5stack-tab5/index.ts",
     "./m5stack-stopwatch": "./targets/m5stack-stopwatch/index.ts",
     "./m5stack-sticks3": "./targets/m5stack-sticks3/index.ts",
@@ -62,6 +66,7 @@
     "./sifli-sf32lb57-mosaicox": "./targets/sifli-sf32lb57-mosaicox/index.ts",
     "./sifli-sf32lb57-mosaicox/board": "./targets/sifli-sf32lb57-mosaicox/board.ts",
     "./aic-d125-demo132": "./targets/aic-d125-demo132/index.ts",
+    "./kindle-kpw5": "./targets/kindle-kpw5/index.ts",
     "./sync": "./tools/sync.ts",
     "./package.json": "./package.json"
   },

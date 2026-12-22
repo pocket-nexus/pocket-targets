@@ -8,7 +8,7 @@ import { isAbsolute, resolve } from "node:path";
 
 export const POCKET_NATIVE_MODULE_KIND = "pocket-native-module/1" as const;
 
-export type NativePlatformKind = "esp-idf" | "sifli" | "aic" | "cmake" | "zephyr" | "cargo";
+export type NativePlatformKind = "esp-idf" | "sifli" | "aic" | "kindle" | "cmake" | "zephyr" | "cargo";
 
 /** Lifecycle hooks a native module contributes to the composed firmware host. */
 export interface ModuleHooks {
@@ -124,6 +124,22 @@ export interface AicModuleSpec {
   readonly env?: Readonly<Record<string, string>>;
 }
 
+/** Kindle Linux E-Ink integration points (cross-compiled C11 + CMake/Zig). */
+export interface KindleModuleSpec {
+  /** C source files compiled into the Kindle host executable (relative to `root` or absolute). */
+  readonly sources?: readonly string[];
+  /** Public C include directories (relative to `root` or absolute). */
+  readonly includeDirs?: readonly string[];
+  /** Extra C compiler flags appended when compiling module sources. */
+  readonly cflags?: readonly string[];
+  /** Extra linker flags appended when linking the Kindle host executable. */
+  readonly ldflags?: readonly string[];
+  /** Compile-time preprocessor definitions (`-DKEY=VALUE`). */
+  readonly defines?: Readonly<Record<string, string>>;
+  /** Extra environment variables passed to the Kindle build commands. */
+  readonly env?: Readonly<Record<string, string>>;
+}
+
 /** Generic CMake integration points (HPM SDK, Pico SDK, Linux, handhelds). */
 export interface CmakeModuleSpec {
   /** CMake subdirectories added via `add_subdirectory`. */
@@ -191,6 +207,7 @@ export interface NativeModuleInput {
   readonly espIdf?: EspIdfModuleSpec;
   readonly sifli?: SifliModuleSpec;
   readonly aic?: AicModuleSpec;
+  readonly kindle?: KindleModuleSpec;
   readonly cmake?: CmakeModuleSpec;
   readonly zephyr?: ZephyrModuleSpec;
   readonly cargo?: CargoModuleSpec;
@@ -415,11 +432,18 @@ export function collectAssets(
 /** Collect merged build-time environment variables from composed modules. */
 export function collectModuleEnv(
   modules: readonly PocketNativeModule[],
-  platform: "esp-idf" | "sifli" | "aic",
+  platform: "esp-idf" | "sifli" | "aic" | "kindle",
 ): Record<string, string> {
   const env: Record<string, string> = {};
   for (const mod of modules) {
-    const spec = platform === "esp-idf" ? mod.espIdf : platform === "sifli" ? mod.sifli : mod.aic;
+    const spec =
+      platform === "esp-idf"
+        ? mod.espIdf
+        : platform === "sifli"
+          ? mod.sifli
+          : platform === "aic"
+            ? mod.aic
+            : mod.kindle;
     if (spec?.env) {
       Object.assign(env, spec.env);
     }

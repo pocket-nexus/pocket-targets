@@ -14,6 +14,7 @@ export {
   type CargoModuleSpec,
   type CmakeModuleSpec,
   type EspIdfModuleSpec,
+  type KindleModuleSpec,
   type ModuleBridgeSpec,
   type ModuleHooks,
   type ModulePakAssetBaker,
