@@ -28,6 +28,7 @@
 | [SiFli SF32LB57 MosaicoX](./targets/sifli-sf32lb57-mosaicox/) | SF32LB57 | 480×480 AMOLED，EPIC GPU | 触摸、KEY1 | ✅ 仅 JS | — | SiFli SDK（SCons） |
 | [ArtInChip D125CxR-DEMO-V1.0](./targets/aic-d125-demo132/) | D125EDS | 7" 1024×600 MIPI-DSI（`ek79007ad`），按 2× 绘制为 512×300，GE2D GPU | 5 点触摸（GT911） | ✅ 仅 JS | — | Luban-Lite（SCons） |
 | [Amazon Kindle Paperwhite 5](./targets/kindle-kpw5/) | MediaTek MT8110 | 6.8" 1236×1648 300 PPI Carta 1200 墨水屏（`hwtcon_v2`），按 2× 绘制为 618×824 | 5 点触摸（`pt_mt`）、电源键 | ✅ 仅 JS | — | Kindle Linux（Zig CC + Cargo） |
+| [PocketBook 电子书阅读器](./targets/pocketbook/) | ARM Linux，glibc 2.23 | 墨水屏，经固件的 inkview 库输出；按 2× 绘制 480×272，居中显示，超出屏幕时缩小 | 触摸、按键 | ✅ 仅 JS | — | inkview（cargo-zigbuild） |
 
 **同一个 AtomS3 固件可同时运行在 AtomS3 和 AtomS3R 上**：BSP 在启动时从 eFuse 读取芯片封装，
 据此选择对应板子的引脚和芯片。AtomS3 目标只支持 AOT，因为 QuickJS guest 放不进内部 RAM。
@@ -45,6 +46,7 @@
 | MosaicoX | `@pocketjs/targets/sifli-sf32lb57-mosaicox` | `sifliSf32lb57MosaicoX` | `sifli-sf32lb57-mosaicox` | 480×480 | — |
 | D125CxR-DEMO-V1.0 | `@pocketjs/targets/aic-d125-demo132` | `aicD125Demo132` | `aic-d125-demo132` | 512×300，密度 2 | — |
 | Kindle Paperwhite 5 | `@pocketjs/targets/kindle-kpw5` | `kindleKpw5` | `kindle-kpw5` | 618×824，密度 2 | `kindleKpw5Peripherals` |
+| PocketBook | `@pocketjs/targets/pocketbook` | `pocketBook` | `pocketbook` | 480×272，密度 2 | —（没有 `compose()`） |
 
 每块 M5Stack 板子还把自己的 BSP 导出为原生模块（`m5stackTab5Bsp`、`m5stackStickS3Bsp` 等）；
 外设代码需要屏幕或触摸句柄的板子，还会导出宿主模块（`m5stackTab5Host`、`m5stackStopwatchHost`、
@@ -129,6 +131,7 @@ flowchart TB
 | SiFli 板子 | [SiFli SDK](https://github.com/OpenSiFli/SiFli-SDK)（设置 `SIFLI_SDK`，或已 source 其 `export.sh`）、`scons`、Rust target `thumbv8m.main-none-eabihf`、[`sftool`](https://github.com/OpenSiFli/sftool) |
 | ArtInChip D125 板子 | ArtInChip Luban-Lite 1.3.3（设置 `LUBAN_LITE_ROOT`，或安装在 `~/luban-lite`）、`scons`、Rust target `riscv32imafc-unknown-none-elf`、`upgcmd`（位于 `$LUBAN_LITE_ROOT/tools/scripts/upgcmd`） |
 | Kindle Paperwhite 5 | [Zig](https://ziglang.org/)（`zig` 在 `PATH` 中）、Rust target `armv7-unknown-linux-gnueabihf`、已获取 root SSH 访问权限的 Kindle（`ssh kindle`） |
+| PocketBook | [Zig](https://ziglang.org/)、[`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild)、`libclang`、Rust target `armv7-unknown-linux-gnueabi` |
 
 两种模式都需要 Rust：JS 构建会从源码编译 PocketJS 运行时静态库，AOT 构建还会编译应用库。
 当 `idf.py` 或 `scons` 不在 `PATH` 中时，构建适配器会自行 source `$IDF_PATH/export.sh`
@@ -194,7 +197,7 @@ pocket build --deploy -- --port /dev/cu.usbmodem101  # 构建后通过 USB 烧�
 
 `pocket build` 默认输出到配置文件旁的 `dist/runtime/`，可用 `--out` 指定其他目录。
 生成的原生工程保留在该目录下便于排查：ESP-IDF 为 `idf-project/`、`idf-build/`，AOT 模式还有
-`aot-workspace/`；SiFli 为 `sifli-project/`；ArtInChip Luban-Lite 为 `aic-app/`；Kindle Linux 为 `kindle-project/`。`sdkconfig.defaults`、`proj.conf` 或 `defconfig` 发生变化时，
+`aot-workspace/`；SiFli 为 `sifli-project/`；ArtInChip Luban-Lite 为 `aic-app/`；Kindle Linux 为 `kindle-project/`；PocketBook 为 `pocketbook-project/`。`sdkconfig.defaults`、`proj.conf` 或 `defconfig` 发生变化时，
 下一次构建会清除旧配置并重新配置。
 
 `--` 之后的参数传给烧录工具：
@@ -208,6 +211,9 @@ pocket build --deploy -- --port /dev/cu.usbmodem101  # 构建后通过 USB 烧�
 | `--dry-run`：只打印命令 | `--dry-run`：只打印命令 | `--dry-run`：只打印命令 | `--dry-run`：只打印命令 |
 
 不加 `--merged` 时，ESP-IDF 烧录按 `flasher_args.json` 把每个分段写到各自偏移，NVS 数据保持不变。
+
+PocketBook 部署到通过 USB 挂载的设备：`--mount <dir>` / `-m` 指定设备存储的根目录
+（默认取第一个含有 `applications` 目录的已挂载卷），`--dry-run` 只打印要复制的文件。
 
 ## 组合模块
 
@@ -408,8 +414,9 @@ kits/
   sifli/                   SiFli SCons 适配器与 sftool 辅助
   aic/                     ArtInChip Luban-Lite SCons 适配器与 upgcmd 辅助
   kindle/                  Kindle Linux 墨水屏适配器、C 运行时宿主、Zig CC + Cargo 构建与 SSH/图书库部署辅助
+  pocketbook/              PocketBook 适配器、Rust inkview 宿主（host/）、cargo-zigbuild 构建与 USB 存储部署
 targets/<board>/
-  index.ts                 原生模块 + 板子目标（createEspIdfBoardTarget / createSifliBoardTarget / createAicBoardTarget / createKindleBoardTarget）
+  index.ts                 原生模块 + 板子目标（createEspIdfBoardTarget / createSifliBoardTarget / createAicBoardTarget / createKindleBoardTarget / createPocketBookTarget）
   pocket.host.json         宿主契约：视口、刷新节奏、能力
   bsp/                     板级支持（普通 ESP-IDF 组件，或 SiFli 板级包）
   host/main.c              固件入口：硬件初始化、pocket_app 配置、pocket_modules_* 调用

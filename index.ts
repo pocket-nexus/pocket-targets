@@ -81,3 +81,15 @@ export {
   kindleKpw5Host,
   kindleKpw5Peripherals,
 } from "./targets/kindle-kpw5/index.ts";
+export {
+  createPocketBookTarget,
+  deployPocketBookBuild,
+  detectPocketBookMount,
+  parsePocketBookDeployArgs,
+  renderPocketBookCargoToml,
+  renderPocketBookLauncher,
+  stagePocketBookProject,
+  type ParsedPocketBookDeployArgs,
+  type PocketBookTargetSpec,
+} from "./kits/pocketbook/index.ts";
+export { pocketBook } from "./targets/pocketbook/index.ts";

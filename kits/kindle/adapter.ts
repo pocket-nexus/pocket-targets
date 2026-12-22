@@ -36,6 +36,7 @@ import {
   type ModulePakAssetBaker,
   type PocketNativeModule,
 } from "../../core/index.ts";
+import { resolveRustToolchainFlag } from "../../core/rust-toolchain.ts";
 import { deployKindleBuild, renderKindleLauncherScript } from "./flash.ts";
 
 const KINDLE_KIT_ROOT = resolve(import.meta.dir);
@@ -136,20 +137,6 @@ function resolveQuickJsSource(pocketjsRoot: string): string {
   throw new Error(
     "unable to resolve QuickJS-NG 0.16.2 sources; set POCKETJS_QUICKJS_SOURCE or ensure Cargo has rquickjs-sys in its registry cache",
   );
-}
-
-function resolveRustToolchainFlag(pocketjsRoot: string): string | undefined {
-  const tomlPath = join(pocketjsRoot, "rust-toolchain.toml");
-  if (!existsSync(tomlPath)) return undefined;
-  const text = readFileSync(tomlPath, "utf8");
-  const m = /^\s*channel\s*=\s*"([^"]+)"/m.exec(text);
-  if (!m?.[1]) return undefined;
-  const channel = m[1];
-  const check = Bun.spawnSync(["rustup", "which", "--toolchain", channel, "rustc"], {
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  return check.exitCode === 0 ? `+${channel}` : undefined;
 }
 
 /** Generate assembly file embedding a `.pkb` bundle via `.incbin`. */

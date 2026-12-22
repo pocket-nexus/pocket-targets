@@ -41,6 +41,7 @@ export const POCKETJS_PLATFORM_PATHS = {
   sifli: "platforms/sifli/SConscript",
   aic: "platforms/aic/SConscript",
   kindle: "programs/sdk/archive/Cargo.toml",
+  pocketbook: "engine/ui-surface/Cargo.toml",
 } as const;
 
 export type PocketJsSourcePlatform = keyof typeof POCKETJS_PLATFORM_PATHS;
