@@ -185,6 +185,8 @@ export function stageKindleProject(params: {
   writeFileIfChanged(join(projectDir, "autolink.cmake"), autolink.get("autolink.cmake")!);
   writeFileIfChanged(join(projectDir, "pocket_modules_gen.h"), autolink.get("pocket_modules_gen.h")!);
   writeFileIfChanged(join(projectDir, "pocket_modules_gen.c"), autolink.get("pocket_modules_gen.c")!);
+  const driverHeader = autolink.get("pocket_drivers_gen.h");
+  if (driverHeader) writeFileIfChanged(join(projectDir, "pocket_drivers_gen.h"), driverHeader);
 
   const hostMainPath = resolve(params.spec.root, params.spec.hostMain);
   writeFileIfChanged(join(projectDir, "main.c"), readFileSync(hostMainPath, "utf8"));

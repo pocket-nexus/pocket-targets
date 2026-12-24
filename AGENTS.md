@@ -143,6 +143,32 @@ pass it to `compose({ modules })`.
   declare are skipped. An app without `model: "compiled"` has no accessors,
   and the generated crate gives it an empty `NoModel` instead.
 
+### Driver interfaces
+
+Device functions an app uses on several boards go through driver interfaces
+(`drivers/README.md`), not ad-hoc bridge names.
+
+- Define interfaces with `defineDriverInterface` (`@pocketjs/targets/drivers`);
+  use the ones in `drivers/std.ts` when they fit. Raise `version` when a
+  member changes meaning or is removed.
+- Ids outside `drivers/std.ts` carry a namespace: `<vendor or family>.<name>`
+  (`sugarat.mic`). The capability is `driver.<id>`; the default instance
+  name is the last segment.
+- A native module lists `drivers: [provideDriver(iface, { name? })]`, its C
+  code includes `pocket_drivers_gen.h` (on ESP-IDF its component lists
+  `pocket_drivers` in `REQUIRES`) and defines every
+  `pocket_drv_<instance>_<method>` function; a missing one is a link error.
+- Bridge names are `<instance>_<member>` (fields, events) and
+  `<instance>.<method>` (requests), at most 31 bytes. Do not publish those
+  names by hand.
+- JS mode: `connectDrivers(legacyHost?)` from
+  `@pocketjs/targets/drivers/runtime` replaces `connectDevice`; clients come
+  from `useDriver(iface)`, JS providers from `provideJsDriver`.
+- AOT mode: declare `device.ts` fields under the bridge names; the driver
+  fields are in the bridge schema with their types.
+- Drivers need the device bridge: composing them for SiFli or ArtInChip
+  throws.
+
 ### Keeping an existing native project (bare mode)
 
 ```sh
@@ -175,6 +201,8 @@ working ESP-IDF layout.
 | `target "…" does not support "js" mode` | The board lists other modes (AtomS3 is AOT-only). |
 | `native module dependency cycle: a -> b -> a` | Two modules list each other in `depends`. |
 | `conflicting bridge field type for "x"` | Two modules declare field `x` with different types. |
+| `driver instance "x" is provided by both "a" and "b"` | Two composed modules provide the same instance name; give one `provideDriver(iface, { name })`. |
+| `native drivers need the device bridge, which platform "…" does not have` | A module with `drivers` was composed for SiFli, ArtInChip or a generic platform. |
 | `unknown esp-idf deploy option` / `unknown sifli deploy option` | An argument after `--` that the flasher helper does not accept. |
 | `SiFli deploy requires --port` | SiFli has no port auto-detection; pass `--port` or set `SIFLI_PORT`. |
 | `pocket_app: AOT mode supports esp32s3 and esp32p4` | AOT builds only on those chips. |
@@ -190,6 +218,8 @@ build is expected.
 | Change | Location |
 | --- | --- |
 | Module schema, DAG resolution, C dispatcher, autolink formats | `core/module.ts`, `core/codegen.ts`, `core/target.ts` |
+| Driver interfaces, bindings, generated driver C glue | `core/driver.ts` |
+| Standard driver interfaces, guest driver runtime | `drivers/std.ts`, `drivers/hub.ts`, `drivers/runtime.ts` |
 | Locating or downloading the PocketJS sources | `core/pocketjs-source.ts` |
 | ESP-IDF staging, `idf.py` invocation, AOT workspace, esptool | `kits/esp-idf/adapter.ts`, `aot-gen.ts`, `flash.ts` |
 | ESP-IDF app host C code, Kconfig, `pocket_app()` CMake | `kits/esp-idf/components/pocket_app/` |

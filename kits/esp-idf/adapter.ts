@@ -206,6 +206,9 @@ export function stageEspIdfProject(params: StageProjectParams): StagedEspIdfProj
   writeFileIfChanged(join(mainDir, "idf_component.yml"), autolink.get("idf_component.yml")!);
   writeFileIfChanged(join(mainDir, "pocket_modules_gen.h"), autolink.get("pocket_modules_gen.h")!);
   writeFileIfChanged(join(mainDir, "pocket_modules_gen.c"), autolink.get("pocket_modules_gen.c")!);
+  for (const [name, content] of autolink) {
+    if (name.startsWith("pocket_drivers/")) writeFileIfChanged(join(projectDir, name), content);
+  }
 
   // 2. Copy partitions.csv and board main.c entry.
   const partContent = readFileSync(params.partitionsPath, "utf8");
