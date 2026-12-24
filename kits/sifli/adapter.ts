@@ -5,8 +5,9 @@
 // supports:
 //   - Managed Prebuild (`pocket build` / `pocket build --deploy`): stages
 //     `<outdir>/sifli-project/`, builds `libpocket_sifli_runtime.a` with Cargo,
-//     fetches/reuses QuickJS-NG via PocketJS, runs `scons --board=<board>`, and
-//     emits `<outdir>/<output>.bin` + `sftool` deploy.
+//     bakes the bundle's images into `<outdir>/<output>.epic` for the EPIC
+//     renderer, fetches/reuses QuickJS-NG via PocketJS, runs
+//     `scons --board=<board>`, and emits `<outdir>/<output>.bin` + `sftool` deploy.
 //   - Bare Native Engineering (`target.syncAutolink(dir)` / `pocket-targets sync`):
 //     emits `autolink_scons.py`, merged `proj.conf`, and `pocket_modules_gen.{h,c}`
 //     for an external SiFli SCons project to include.
@@ -74,6 +75,8 @@ export interface ComposeSifliOptions {
   readonly host?: string;
   /** Optional linker section ordering file (`-Wl,--section-ordering-file=...`). */
   readonly linkerOrderFile?: string;
+  /** Link the bundle's images in EPIC's formats too (default `true`). */
+  readonly nativeTextures?: boolean;
 }
 
 function sha256(text: string): string {
@@ -113,6 +116,22 @@ async function resolveQuickJsSource(pocketjsRoot: string): Promise<string> {
     throw new Error(`QuickJS-NG source missing quickjs.h at ${dir}`);
   }
   return dir;
+}
+
+/**
+ * Write the bundle's images as a native texture table (`.epic`), in formats
+ * EPIC reads. The bundle keeps its portable copies for the software fallback.
+ * `raw` stores no EZIP streams.
+ */
+async function bakeNativeTextures(pocketjsRoot: string, bundle: string, out: string, raw: boolean): Promise<void> {
+  const toolUrl = pathToFileURL(join(pocketjsRoot, "tools/build/sifli/epic.ts")).href;
+  const { bakeEpicTable, bundlePak } = (await import(toolUrl)) as {
+    bakeEpicTable: (pak: Uint8Array, options: { raw: boolean }) => { bytes: Uint8Array; images: number };
+    bundlePak: (bundle: Uint8Array) => Uint8Array;
+  };
+  const table = bakeEpicTable(bundlePak(readFileSync(bundle)), { raw });
+  writeFileIfChanged(out, table.bytes);
+  console.log(`[sifli] ${table.images} image(s), ${table.bytes.length} bytes of native textures -> ${out}`);
 }
 
 function mergeProjConf(boardFiles: readonly string[], moduleMerged: string): string {
@@ -272,6 +291,7 @@ for unit in ('quickjs', 'dtoa', 'libregexp', 'libunicode'):
 objs += SConscript(os.path.join(platform, 'SConscript'), variant_dir='pocketjs', duplicate=0)
 Import('PocketjsEmbed')
 objs += env.Object(PocketjsEmbed('app', os.environ['POCKET_BUNDLE']))
+objs += env.Object(PocketjsEmbed('epic', os.environ['POCKET_NATIVE_TEXTURES']))
 
 exec(open(os.path.join(cwd, 'autolink_scons.py')).read(), globals())
 POCKET_MODULES_DIR = src_dir
@@ -304,6 +324,7 @@ function buildSifliTargetInternal(
     readonly projConf: readonly string[];
     readonly host: string;
     readonly linkerOrderFile?: string;
+    readonly nativeTextures: boolean;
   },
 ): ComposableHostTarget<ComposeSifliOptions> {
   const resolvedModules = resolveModules([...spec.baseModules, ...state.modules]);
@@ -355,7 +376,7 @@ function buildSifliTargetInternal(
         },
       );
 
-      // 2. Stage SCons project
+      // 2. Stage the SCons project and bake native textures
       const staged = stageSifliProject({
         spec,
         modules: resolvedModules,
@@ -363,6 +384,17 @@ function buildSifliTargetInternal(
         linkerOrderFile: state.linkerOrderFile,
         outdir: context.outdir,
       });
+      const texturesPath = join(context.outdir, `${context.output}.epic`);
+      if (state.nativeTextures) {
+        const conf = readFileSync(join(staged.projectDir, "proj.conf"), "utf8");
+        // The executor registers no EZIP stream without the decoder or beside VG Lite.
+        // Kconfig reads the first character of a bool's value, so `=n # why` is off too.
+        const off = (option: string) => new RegExp(`^(?:# CONFIG_${option} is not set$|CONFIG_${option}=n)`, "m").test(conf);
+        const raw = off("POCKETJS_EPIC_EZIP") || (/^CONFIG_USING_VGLITE=y/m.test(conf) && !off("POCKETJS_EPIC_VGLITE"));
+        await bakeNativeTextures(pocketjsRoot, context.application.bundlePath, texturesPath, raw);
+      } else {
+        writeFileIfChanged(texturesPath, ""); // the renderer reads no table from zero bytes
+      }
 
       const jobs = Math.max(1, Math.min(cpus().length || 4, 8));
       const sconsArgs = [`--board=${spec.board}`, `-j${jobs}`];
@@ -371,6 +403,7 @@ function buildSifliTargetInternal(
         POCKETJS_ROOT: pocketjsRoot,
         POCKET_PROFILE_EXPORT_DIR: context.outdir,
         POCKET_BUNDLE: context.application.bundlePath,
+        POCKET_NATIVE_TEXTURES: texturesPath,
         POCKET_RUNTIME_ARCHIVE: archivePath,
         POCKETJS_QUICKJS_SOURCE: quickjsDir,
         SIFLI_SDK_BOARD_SEARCH_PATH: boardSearchPath,
@@ -438,6 +471,7 @@ function buildSifliTargetInternal(
       projConf: [...state.projConf, ...(options.projConf ?? [])],
       host: options.host ?? state.host,
       linkerOrderFile: options.linkerOrderFile ?? state.linkerOrderFile,
+      nativeTextures: options.nativeTextures ?? state.nativeTextures,
     });
 
   const syncAutolink = (outDir: string, options?: AutolinkOptions): string[] =>
@@ -468,5 +502,6 @@ export function createSifliBoardTarget(
     modules: [],
     projConf: [],
     host: spec.host,
+    nativeTextures: true,
   });
 }
