@@ -37,7 +37,14 @@ const KCONFIG_PROJ = `config CUSTOM_MEM_MAP
 # The touch reader sleeps 1000 / this many ms after each report.
 config BSP_TOUCH_SAMPLE_HZ
     int
-    default 500`;
+    default 500
+
+# The board has the 55 KB of SRAM that PocketJS's draw list code takes. The
+# default stands here and not in proj.conf, because the SDK rejects a proj.conf
+# with an unknown option and PocketJS 0.18.0 does not have this one.
+config POCKETJS_SRAM_CODE
+    bool
+    default y`;
 
 /** Composable SiFli SF32LB57 MosaicoX board target (SiFli SDK / SCons). */
 export const sifliSf32lb57MosaicoX = createSifliBoardTarget({

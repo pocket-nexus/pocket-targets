@@ -136,7 +136,8 @@ flowchart TB
 两种模式都需要 Rust：JS 构建会从源码编译 PocketJS 运行时静态库，AOT 构建还会编译应用库。
 当 `idf.py` 或 `scons` 不在 `PATH` 中时，构建适配器会自行 source `$IDF_PATH/export.sh`
 或 SiFli SDK 的 `export.sh`。SiFli 构建会通过 PocketJS 获取 QuickJS-NG 源码，
-除非 `POCKETJS_QUICKJS_SOURCE` 指定了一个目录。
+除非 `POCKETJS_QUICKJS_SOURCE` 指定了一个目录。SiFli 构建还会把 bundle 中的图片烘焙成
+`<output>.epic`（EPIC 可直接读取的副本表）并链接进固件。bundle 仍保留每张图片自己的副本。
 
 #### PocketJS 源码
 
@@ -265,6 +266,7 @@ export default defineHostConfig({
 | `projConf` | 最后合并进 `proj.conf` 的 `CONFIG_…` 配置行 |
 | `host` | 改用另一份 `pocket.host.json` |
 | `linkerOrderFile` | 链接段排序文件（`-Wl,--section-ordering-file=`） |
+| `nativeTextures` | 设为 `false` 时不链接 EPIC 格式的图片表：节省 flash，EPIC 无法从 bundle 直接读取的图片改由 CPU 绘制 |
 
 | Kindle `compose()` 选项 | 作用 |
 | --- | --- |

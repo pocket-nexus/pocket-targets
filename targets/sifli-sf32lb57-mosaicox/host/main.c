@@ -23,6 +23,9 @@
 
 extern const uint8_t pocketjs_app_data[];
 extern const uint32_t pocketjs_app_size;
+/* The application's images in EPIC's formats, baked by the SiFli kit. */
+extern const uint8_t pocketjs_epic_data[];
+extern const uint32_t pocketjs_epic_size;
 
 L2_NON_RET_BSS_SECT_BEGIN(frambuf)
 L2_NON_RET_BSS_SECT(frambuf, ALIGN(64) static uint16_t pixels[2][SIDE * SIDE]);
@@ -99,6 +102,8 @@ int main(void) {
   pocket_epic_config rc = {
       .struct_size = sizeof(rc),
       .scale = 1,
+      .native_textures = pocketjs_epic_data,
+      .native_texture_bytes = pocketjs_epic_size,
       .max_textures = POCKETJS_EPIC_MAX_TEXTURES,
   };
   pocket_render_sifli_epic *renderer =

@@ -26,15 +26,15 @@ export interface ComposableHostTarget<TComposeOptions = unknown> extends PocketH
 }
 
 /** Write a file only when its bytes changed, preserving Ninja/Make/Cargo timestamps. */
-export function writeFileIfChanged(path: string, content: string): boolean {
+export function writeFileIfChanged(path: string, content: string | Uint8Array): boolean {
+  const bytes = typeof content === "string" ? Buffer.from(content) : content;
   try {
-    const existing = readFileSync(path, "utf8");
-    if (existing === content) return false;
+    if (readFileSync(path).equals(bytes)) return false;
   } catch {
     // file does not exist yet
   }
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, content, "utf8");
+  writeFileSync(path, bytes);
   return true;
 }
 

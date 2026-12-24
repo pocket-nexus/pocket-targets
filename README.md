@@ -154,7 +154,9 @@ Rust is needed in both modes: JS builds compile the PocketJS runtime archive
 from source, AOT builds also compile the app library. The build adapters
 source `$IDF_PATH/export.sh` or the SiFli SDK `export.sh` when `idf.py` or
 `scons` is not on `PATH`. SiFli builds fetch the QuickJS-NG sources through
-PocketJS unless `POCKETJS_QUICKJS_SOURCE` names a directory.
+PocketJS unless `POCKETJS_QUICKJS_SOURCE` names a directory. They bake the
+bundle's images into `<output>.epic`, a table of copies in formats EPIC reads,
+and link it into the firmware. The bundle keeps its own copy of every image.
 
 #### PocketJS sources
 
@@ -292,6 +294,7 @@ export default defineHostConfig({
 | `projConf` | `CONFIG_…` lines merged last into `proj.conf` |
 | `host` | Another `pocket.host.json` |
 | `linkerOrderFile` | Linker section ordering file (`-Wl,--section-ordering-file=`) |
+| `nativeTextures` | `false` leaves out the table of images in EPIC's formats: less flash, and the CPU draws every image EPIC cannot read from the bundle |
 
 | Kindle `compose()` option | Effect |
 | --- | --- |
