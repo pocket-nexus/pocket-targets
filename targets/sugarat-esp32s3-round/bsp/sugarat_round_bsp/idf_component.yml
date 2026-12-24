@@ -1,0 +1,6 @@
+description: Board support for Sugarat, the SDGOODS ESP32-S3 round badge (ST77916 360x360, CST816, QMI8658)
+license: MIT AND Apache-2.0
+targets:
+  - esp32s3
+dependencies:
+  idf: ">=6.0,<6.3"
