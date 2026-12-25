@@ -43,6 +43,7 @@ export {
   m5stackAtomS3Bsp,
   m5stackAtomS3Peripherals,
 } from "./targets/m5stack-atoms3/index.ts";
+export { sugaratRound, sugaratRoundBsp, sugaratRoundDrivers } from "./targets/sugarat-esp32s3-round/index.ts";
 export {
   sifliSf32lb57MosaicoX,
   sifliSf32lb57MosaicoXBoard,

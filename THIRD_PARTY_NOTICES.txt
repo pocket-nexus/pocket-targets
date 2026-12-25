@@ -65,6 +65,20 @@ Sources: M5Stack M5GFX, M5Unified, M5AtomS3-UserDemo and uiflow-micropython, MIT
   - panel_gc9107.c: ESP-IDF esp_lcd_panel_st7789.c structure, Apache-2.0
   - bmi270_config.c, bmi270.c/.h: as in m5_bsp_stopwatch (BSD-3-Clause, MIT)
 
+targets/sugarat-esp32s3-round/bsp/sugarat_round_bsp
+----------------------------------------------------
+Source: SDGOODS/SDGOODS-ESP32S3 (https://github.com/SDGOODS/SDGOODS-ESP32S3),
+commit 5ae3aea0c479c56011a4373a77ef03fa6d46811d, Apache-2.0
+  - src/st77916.c/.h: components/sdgoods_board/lcd/esp_lcd_st77916/, modified
+    (renamed, esp_lcd_panel_st77916_tx_param added), Apache-2.0
+  - src/st77916_vendor_init.inc: components/sdgoods_board/lcd/
+    st77916_vendor_init.inc, unchanged table, Apache-2.0
+  Copyright (c) 2026 深圳希德创新网络有限公司 (SDGOODS). The upstream NOTICE
+  is reproduced in licenses/SDGOODS-NOTICE.txt and must accompany
+  redistribution (Apache-2.0 section 4(d)). "SDGOODS" and "谷仓" are
+  trademarks of SDGOODS; this repository uses them to name the source and the
+  compatible hardware only.
+
 targets/sifli-sf32lb57-mosaicox/boards and targets/sifli-sf32lb57-mosaicox/peripherals
 ---------------------------------------------------------------------------------------
 The board package and peripheral drivers use the MosaicoX BSP. The reference

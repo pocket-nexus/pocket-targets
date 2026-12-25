@@ -69,6 +69,7 @@
     "./m5stack-sticks3": "./targets/m5stack-sticks3/index.ts",
     "./m5stack-corep4x": "./targets/m5stack-corep4x/index.ts",
     "./m5stack-atoms3": "./targets/m5stack-atoms3/index.ts",
+    "./sugarat-esp32s3-round": "./targets/sugarat-esp32s3-round/index.ts",
     "./sifli-sf32lb57-mosaicox": "./targets/sifli-sf32lb57-mosaicox/index.ts",
     "./sifli-sf32lb57-mosaicox/board": "./targets/sifli-sf32lb57-mosaicox/board.ts",
     "./aic-d125-demo132": "./targets/aic-d125-demo132/index.ts",

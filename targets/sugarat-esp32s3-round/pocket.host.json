@@ -1,0 +1,21 @@
+{
+  "format": "pocket-host/2",
+  "id": "sugarat-esp32s3-round",
+  "platform": "esp-idf",
+  "form": "takeover",
+  "cadences": [60],
+  "display": {
+    "logicalViewports": [[360, 360]],
+    "presentations": ["native"],
+    "rasterDensity": 1,
+    "animation": "repaint"
+  },
+  "panel": {
+    "primary": [360, 360]
+  },
+  "capabilities": ["input.touch", "text.glyphs.baked"],
+  "bytecode": {
+    "engine": "esp-idf-quickjs-ng-0.14.0",
+    "source": "keep"
+  }
+}

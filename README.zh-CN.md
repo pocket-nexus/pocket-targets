@@ -24,6 +24,7 @@
 | [M5Stack CoreP4X (C157)](./targets/m5stack-corep4x/) | ESP32-P4 rev 3 | 2.64" 480×480 MIPI-DSI，双缓冲 | 触摸 | ✅ 默认 | ✅ | ESP-IDF |
 | [M5Stack StopWatch (C152)](./targets/m5stack-stopwatch/) | ESP32-S3 | 1.75" 466×466 圆形 AMOLED，TE 同步 | 触摸 | ✅ 默认 | ✅ | ESP-IDF |
 | [M5Stack StickS3 (K150)](./targets/m5stack-sticks3/) | ESP32-S3 + 8 MB PSRAM | 1.14" 135×240 IPS | 正面与侧面按键（需外设模块） | ✅ 默认 | ✅ | ESP-IDF |
+| [Sugarat 圆屏徽章](./targets/sugarat-esp32s3-round/)（SDGOODS ESP32-S3） | ESP32-S3R8 | 1.85" 360×360 圆形 ST77916 QSPI LCD，TE 同步 | 触摸、按键（驱动实例 `key`） | ✅ 默认 | ✅ | ESP-IDF |
 | [M5Stack AtomS3 / AtomS3R](./targets/m5stack-atoms3/) | ESP32-S3，不使用 PSRAM | 0.85" 128×128 IPS | 屏幕按键（需外设模块） | — | ✅ 仅 AOT | ESP-IDF |
 | [SiFli SF32LB57 MosaicoX](./targets/sifli-sf32lb57-mosaicox/) | SF32LB57 | 480×480 AMOLED，EPIC GPU | 触摸、KEY1 | ✅ 仅 JS | — | SiFli SDK（SCons） |
 | [ArtInChip D125CxR-DEMO-V1.0](./targets/aic-d125-demo132/) | D125EDS | 7" 1024×600 MIPI-DSI（`ek79007ad`），按 2× 绘制为 512×300，GE2D GPU | 5 点触摸（GT911） | ✅ 仅 JS | — | Luban-Lite（SCons） |
@@ -43,6 +44,7 @@
 | StopWatch | `@pocketjs/targets/m5stack-stopwatch` | `m5stackStopwatch` | `m5stack-stopwatch` | 466×466 | — |
 | StickS3 | `@pocketjs/targets/m5stack-sticks3` | `m5stackStickS3` | `m5-sticks3` | 135×240 | `m5stackStickS3Peripherals` |
 | AtomS3 / AtomS3R | `@pocketjs/targets/m5stack-atoms3` | `m5stackAtomS3` | `m5stack-atoms3` | 128×128 | `m5stackAtomS3Peripherals` |
+| Sugarat 圆屏徽章 | `@pocketjs/targets/sugarat-esp32s3-round` | `sugaratRound` | `sugarat-esp32s3-round` | 360×360 | —（基础目标自带驱动：`battery`、`backlight`、`tone`、`power`、`imu`、`key`） |
 | MosaicoX | `@pocketjs/targets/sifli-sf32lb57-mosaicox` | `sifliSf32lb57MosaicoX` | `sifli-sf32lb57-mosaicox` | 480×480 | — |
 | D125CxR-DEMO-V1.0 | `@pocketjs/targets/aic-d125-demo132` | `aicD125Demo132` | `aic-d125-demo132` | 512×300，密度 2 | — |
 | Kindle Paperwhite 5 | `@pocketjs/targets/kindle-kpw5` | `kindleKpw5` | `kindle-kpw5` | 618×824，密度 2 | `kindleKpw5Peripherals` |
@@ -452,6 +454,7 @@ Bare 模式下的 ESP-IDF 工程还需要在 `autolink.cmake` 之后、`project(
 | `m5_bsp_stopwatch` | M5Stack StopWatch | [README](./targets/m5stack-stopwatch/bsp/m5_bsp_stopwatch/README.md) |
 | `m5_bsp_sticks3` | M5Stack StickS3 | [README](./targets/m5stack-sticks3/bsp/m5_bsp_sticks3/README.md) |
 | `m5_bsp_atoms3` | M5Stack AtomS3 / AtomS3R | [README](./targets/m5stack-atoms3/bsp/m5_bsp_atoms3/README.md) |
+| `sugarat_round_bsp` | Sugarat 圆屏徽章（SDGOODS ESP32-S3） | [README](./targets/sugarat-esp32s3-round/bsp/sugarat_round_bsp/README.md) |
 | `kindle_kpw5_bsp` | Amazon Kindle Paperwhite 5 | [README](./targets/kindle-kpw5/bsp/README.md) |
 
 把组件目录加入 `EXTRA_COMPONENT_DIRS` 并在 `REQUIRES` 中声明即可。这些 API 返回 ESP-IDF 句柄
@@ -481,6 +484,7 @@ targets/<board>/
   partitions.csv、sdkconfig.defaults / proj.conf
 tools/sync.ts              pocket-targets-sync 命令行
 examples/tab5-hello/       Tab5 最小触摸示例
+examples/sugarat-drivers/  Sugarat 圆屏徽章驱动接口示例（电池、背光、蜂鸣、按键）
 examples/kindle-ink-studio/ Kindle Paperwhite 5 墨水屏创意工作室示例
 tests/                     bun test 测试
 ```

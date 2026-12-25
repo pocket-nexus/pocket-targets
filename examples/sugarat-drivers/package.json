@@ -1,0 +1,10 @@
+{
+  "name": "sugarat-drivers",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "pocket check",
+    "build": "pocket build",
+    "flash": "pocket build --deploy --"
+  }
+}
