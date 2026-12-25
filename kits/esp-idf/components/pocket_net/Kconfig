@@ -11,6 +11,16 @@ menu "PocketJS network (pocket_net)"
         string "Default Wi-Fi password"
         default ""
 
+    config POCKET_NET_SUGARAT_SHARED_WIFI
+        bool "Also join the network the Sugarat launcher saved"
+        default n
+        help
+            When no network was stored with wifi.connect(persist = true),
+            read the one the SDGOODS Sugarat launcher and its plays share in
+            NVS (namespace "sugarat_wifi", blob "station": a uint32 version 1
+            followed by a wifi_config_t whose first fields are ssid[32] and
+            password[64]). Read only; this component never writes it.
+
     config POCKET_NET_WIFI_POWER_SAVE
         bool "Wi-Fi modem sleep"
         default n

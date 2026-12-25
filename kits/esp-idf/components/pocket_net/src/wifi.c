@@ -6,8 +6,10 @@
 /*
  * Provider of the `wifi` driver interface: one station interface.
  *
- *   boot      joins the network stored in NVS (namespace "pocket_net"), or
- *             CONFIG_POCKET_NET_WIFI_SSID / _PASSWORD; status 0 without one
+ *   boot      joins the network stored in NVS (namespace "pocket_net"), then
+ *             with CONFIG_POCKET_NET_SUGARAT_SHARED_WIFI the Sugarat launcher's
+ *             (namespace "sugarat_wifi"), then CONFIG_POCKET_NET_WIFI_SSID /
+ *             _PASSWORD; status 0 without one
  *   connect   setSsid(ssid) then connect(persist, password)
  *   retries   after every disconnect while a network is configured, 1 s
  *             doubling to 16 s; status 3 for authentication / not-found
@@ -31,6 +33,7 @@
 #include "pocket_net.h"
 #include "sdkconfig.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static const char *TAG = "pocket_net_wifi";
@@ -101,6 +104,40 @@ static bool load_stored(char *ssid, size_t ssid_size, char *password, size_t pas
   nvs_close(nvs);
   return found;
 }
+
+#if CONFIG_POCKET_NET_SUGARAT_SHARED_WIFI
+/* The Sugarat launcher's network: blob "station" = uint32 version (1) and a
+ * wifi_config_t, whose layout begins with ssid[32], password[64] in every
+ * ESP-IDF release. The total size differs between releases, so only that
+ * prefix is read. */
+static bool load_sugarat_shared(char *ssid, size_t ssid_size, char *password, size_t password_size) {
+  enum { VERSION = 4, SSID = 32, PASS = 64 };
+  nvs_handle_t nvs;
+  if (nvs_open("sugarat_wifi", NVS_READONLY, &nvs) != ESP_OK)
+    return false;
+  size_t length = 0;
+  bool found = false;
+  if (nvs_get_blob(nvs, "station", NULL, &length) == ESP_OK && length >= VERSION + SSID + PASS && length <= 512) {
+    uint8_t *blob = malloc(length);
+    if (blob && nvs_get_blob(nvs, "station", blob, &length) == ESP_OK) {
+      uint32_t version;
+      memcpy(&version, blob, sizeof(version));
+      if (version == 1 && blob[VERSION]) {
+        copy_text(ssid, ssid_size, (const char *)blob + VERSION, strnlen((const char *)blob + VERSION, SSID));
+        copy_text(password, password_size, (const char *)blob + VERSION + SSID,
+                  strnlen((const char *)blob + VERSION + SSID, PASS));
+        found = true;
+      }
+    }
+    if (blob) {
+      memset(blob, 0, length);
+      free(blob);
+    }
+  }
+  nvs_close(nvs);
+  return found;
+}
+#endif
 
 static void store(const char *ssid, const char *password) {
   nvs_handle_t nvs;
@@ -296,7 +333,12 @@ void pocket_net_wifi_init(void) {
   }
 
   char ssid[33] = {0}, password[65] = {0};
-  if (!load_stored(ssid, sizeof(ssid), password, sizeof(password))) {
+  bool found = load_stored(ssid, sizeof(ssid), password, sizeof(password));
+#if CONFIG_POCKET_NET_SUGARAT_SHARED_WIFI
+  if (!found && (found = load_sugarat_shared(ssid, sizeof(ssid), password, sizeof(password))))
+    ESP_LOGI(TAG, "using the Sugarat launcher's network");
+#endif
+  if (!found) {
     copy_text(ssid, sizeof(ssid), CONFIG_POCKET_NET_WIFI_SSID, strlen(CONFIG_POCKET_NET_WIFI_SSID));
     copy_text(password, sizeof(password), CONFIG_POCKET_NET_WIFI_PASSWORD,
               strlen(CONFIG_POCKET_NET_WIFI_PASSWORD));
