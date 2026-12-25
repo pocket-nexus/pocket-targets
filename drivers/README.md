@@ -53,7 +53,7 @@ export const fan = defineDriverInterface({
 - Methods return nothing. Results come back as state or events.
 
 `drivers/std.ts` defines `battery`, `backlight`, `tone`, `haptics`, `button`,
-`power` and `imu`, with units in their comments.
+`power`, `imu`, `wifi` and `websocket`, with units in their comments.
 
 ### Namespaces
 
@@ -197,3 +197,26 @@ request(`backlight.setLevel ${level} ${persist ? 1 : 0}`);
 ```
 
 Typed AOT stubs generated from the interfaces are not implemented.
+
+## Streams of messages: the `websocket` inbox
+
+State keeps the latest value and an event carries a number, so a provider
+that receives a stream of text (the `websocket` interface) delivers it with
+acknowledgement:
+
+1. The provider numbers each message and keeps it.
+2. Once a frame, when something changed, it publishes all unacknowledged
+   messages that fit one text value as the state `inbox`:
+   `<seq>|<length>:<text><length>:<text>…` (`seq` numbers the first message,
+   `length` counts UTF-16 code units).
+3. The application handles the messages it has not seen and calls
+   `ack(seq)` with the last number; the provider drops those.
+
+A publication that replaces one the application never read still holds every
+unacknowledged message, so none is lost; one that arrives before the ack
+repeats messages, which the reader skips by number. `drivers/inbox.ts` has the
+codec (`parseInbox`, `formatInbox`, `InboxReader`, `InboxQueue`), and
+`useWebSocket` (`@pocketjs/targets/drivers/websocket`) reads the inbox in a
+Solid effect, so the ack request leaves in the frame the messages arrived. The
+ESP-IDF provider is `espIdfNet` (`kits/esp-idf/net.ts`,
+`kits/esp-idf/components/pocket_net/`).

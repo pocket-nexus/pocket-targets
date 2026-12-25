@@ -1,0 +1,9 @@
+version: "0.1.0"
+description: PocketJS Wi-Fi station and WebSocket client providers of the wifi and websocket driver interfaces
+license: MIT
+targets:
+  - esp32p4
+  - esp32s3
+dependencies:
+  idf: ">=6.0,<6.3"
+  espressif/esp_websocket_client: "^1.8.0"

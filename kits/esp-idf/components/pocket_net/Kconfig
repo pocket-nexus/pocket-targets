@@ -1,0 +1,44 @@
+menu "PocketJS network (pocket_net)"
+
+    config POCKET_NET_WIFI_SSID
+        string "Default Wi-Fi network"
+        default ""
+        help
+            Joined at boot when no network was stored with
+            wifi.connect(persist = true). Empty: none.
+
+    config POCKET_NET_WIFI_PASSWORD
+        string "Default Wi-Fi password"
+        default ""
+
+    config POCKET_NET_WIFI_POWER_SAVE
+        bool "Wi-Fi modem sleep"
+        default n
+        help
+            Modem sleep saves power and delays received packets until the
+            next DTIM beacon (about 100 ms per beacon interval). Off keeps
+            the latency of a game controller low.
+
+    config POCKET_NET_WS_INBOX_MESSAGES
+        int "WebSocket messages kept until the app acknowledges them"
+        range 4 1024
+        default 64
+
+    config POCKET_NET_WS_SEND_QUEUE
+        int "WebSocket messages queued for sending"
+        range 4 1024
+        default 64
+
+    config POCKET_NET_WS_TASK_STACK
+        int "WebSocket client task stack bytes"
+        default 7168
+        help
+            The client task runs the TLS handshake of wss: connections.
+
+    config POCKET_NET_WS_BUFFER
+        int "WebSocket client receive buffer bytes"
+        default 1024
+        help
+            A longer message arrives in several parts and is joined.
+
+endmenu
