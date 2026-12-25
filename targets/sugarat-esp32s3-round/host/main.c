@@ -109,7 +109,7 @@ void app_main(void) {
   config.task_stack_bytes = 256 * 1024;
   config.task_stack_caps = MALLOC_CAP_SPIRAM;
 #else
-  config.heap_limit = 6 * 1024 * 1024;
+  config.heap_limit = 12 * 1024 * 1024;
   config.js_heap_limit = 4 * 1024 * 1024;
   config.js_prefer_psram = true;
   config.js_texture_budget = 1024 * 1024;
