@@ -44,7 +44,7 @@
 | StopWatch | `@pocketjs/targets/m5stack-stopwatch` | `m5stackStopwatch` | `m5stack-stopwatch` | 466×466 | — |
 | StickS3 | `@pocketjs/targets/m5stack-sticks3` | `m5stackStickS3` | `m5-sticks3` | 135×240 | `m5stackStickS3Peripherals` |
 | AtomS3 / AtomS3R | `@pocketjs/targets/m5stack-atoms3` | `m5stackAtomS3` | `m5stack-atoms3` | 128×128 | `m5stackAtomS3Peripherals` |
-| Sugarat 圆屏徽章 | `@pocketjs/targets/sugarat-esp32s3-round` | `sugaratRound` | `sugarat-esp32s3-round` | 360×360 | —（基础目标自带驱动：`battery`、`backlight`、`tone`、`power`、`imu`、`key`） |
+| Sugarat 圆屏徽章 | `@pocketjs/targets/sugarat-esp32s3-round` | `sugaratRound` | `sugarat-esp32s3-round` | 360×360 | `espIdfNet`（`wifi`、`websocket`）；基础目标自带驱动：`battery`、`backlight`、`tone`、`power`、`imu`、`key` |
 | MosaicoX | `@pocketjs/targets/sifli-sf32lb57-mosaicox` | `sifliSf32lb57MosaicoX` | `sifli-sf32lb57-mosaicox` | 480×480 | — |
 | D125CxR-DEMO-V1.0 | `@pocketjs/targets/aic-d125-demo132` | `aicD125Demo132` | `aic-d125-demo132` | 512×300，密度 2 | — |
 | Kindle Paperwhite 5 | `@pocketjs/targets/kindle-kpw5` | `kindleKpw5` | `kindle-kpw5` | 618×824，密度 2 | `kindleKpw5Peripherals` |
@@ -410,8 +410,34 @@ const battery = useDriver(std.battery);          // @pocketjs/targets/drivers/ru
   `pocket check` 拒绝没有该实现的目标。
 - `provideJsDriver(iface, factory)` 在客户端用 JS 实现接口：可作为固件没有原生实现时的回退
   （桌面预览、模拟器），也可作为覆盖（基于 `io.i2c` / `io.uart` worker 资源的驱动、组合其他驱动）。
-- `drivers/std.ts` 定义了 `battery`、`backlight`、`tone`、`haptics`、`button`、`power` 和 `imu`。
+- `drivers/std.ts` 定义了 `battery`、`backlight`、`tone`、`haptics`、`button`、`power`、`imu`、`wifi` 和 `websocket`。
   其他接口使用带命名空间的 id，例如 `sugarat.mic`（能力 `driver.sugarat.mic`，默认实例名 `mic`）。
+
+### Wi-Fi 与 WebSocket（ESP-IDF）
+
+`espIdfNet`（`@pocketjs/targets/kits/esp-idf/net`）在带 Wi-Fi 的 ESP-IDF 目标上以原生方式提供 `wifi` 和
+`websocket`：
+
+```ts
+host: sugaratRound.compose({ modules: [espIdfNet] }),
+
+const socket = useWebSocket();                    // @pocketjs/targets/drivers/websocket
+socket.onMessage((text) => …);
+socket.connect("ws://192.168.1.10:8787/pad", { reconnectMs: 2000 });
+socket.send(JSON.stringify({ x, y }));
+```
+
+- `wifi` 开机时连接用 `connect(persist = true)` 保存在 NVS 中的网络，没有则用
+  `CONFIG_POCKET_NET_WIFI_SSID` / `_PASSWORD`；断线后 1 s 重连，间隔翻倍到 16 s。默认关闭 modem sleep
+  （`CONFIG_POCKET_NET_WIFI_POWER_SAVE`）。
+- `websocket` 是一条客户端连接，只收发文本消息。连接由一个 worker 任务持有，`send` 只入队（64 条）；
+  socket 设置了 `TCP_NODELAY`。`wss:` 用 ESP-IDF CA 证书包校验服务器证书。
+- 收到的消息留在 provider 中，直到应用确认：每帧把未确认的消息作为一个文本值交给应用，
+  `useWebSocket` 把每条消息只交付一次，并在同一帧内确认。模块把 `CONFIG_POCKET_BRIDGE_TEXT_MAX` 提高到 4096，
+  单条消息最长 4078 字节。
+- 桌面预览中，`provideHostNetwork()` 用 `globalThis.WebSocket` 提供这两个接口。
+
+[examples/sugarat-gamepad](./examples/sugarat-gamepad/) 通过一个 Bun 中继，把两块徽章用作浏览器游戏的手柄。
 
 ## 保留自己的原生工程（Bare 模式）
 
@@ -485,6 +511,7 @@ targets/<board>/
 tools/sync.ts              pocket-targets-sync 命令行
 examples/tab5-hello/       Tab5 最小触摸示例
 examples/sugarat-drivers/  Sugarat 圆屏徽章驱动接口示例（电池、背光、蜂鸣、按键）
+examples/sugarat-gamepad/  两块 Sugarat 徽章作为浏览器游戏手柄（Wi-Fi、WebSocket、Bun 中继）
 examples/kindle-ink-studio/ Kindle Paperwhite 5 墨水屏创意工作室示例
 tests/                     bun test 测试
 ```

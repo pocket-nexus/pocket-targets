@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Badge Coins</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #020617; color: #e2e8f0; font: 16px system-ui, sans-serif; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #hud { position: fixed; top: 12px; left: 16px; right: 16px; display: flex; gap: 24px; pointer-events: none; }
+  #hint { position: fixed; bottom: 12px; left: 16px; color: #64748b; font-size: 13px; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud"></div>
+<div id="hint">Drag on a badge to move, press its key to dash. Collect the coins.</div>
+<script>
+// Two (or more) badges steer one dot each; coins respawn where they were taken.
+const COLORS = ["#38bdf8", "#f472b6", "#a3e635", "#facc15"];
+const SPEED = 260, DASH = 900, RADIUS = 18, COIN = 10;
+const canvas = document.getElementById("view");
+const hud = document.getElementById("hud");
+const ctx = canvas.getContext("2d");
+const players = new Map();
+let coin = { x: 200, y: 200 };
+let socket;
+
+function resize() { canvas.width = innerWidth * devicePixelRatio; canvas.height = innerHeight * devicePixelRatio; }
+addEventListener("resize", resize); resize();
+const W = () => innerWidth, H = () => innerHeight;
+const placeCoin = () => { coin = { x: 40 + Math.random() * (W() - 80), y: 60 + Math.random() * (H() - 120) }; };
+placeCoin();
+
+function connect() {
+  socket = new WebSocket(`ws://${location.host}/game`);
+  socket.onmessage = (event) => {
+    const m = JSON.parse(event.data);
+    if (m.t === "join") players.set(m.player, players.get(m.player) ?? { x: W() / 2 + m.player * 40, y: H() / 2, sx: 0, sy: 0, dash: 0, score: 0, seen: 0 });
+    else if (m.t === "leave") players.delete(m.player);
+    else if (m.t === "in") {
+      const p = players.get(m.player);
+      if (!p) return;
+      p.sx = m.x; p.sy = m.y; p.seen = performance.now();
+      if (m.a) p.dash = 0.12;
+    }
+  };
+  socket.onclose = () => setTimeout(connect, 1000);
+}
+connect();
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  for (const [id, p] of players) {
+    const speed = p.dash > 0 ? DASH : SPEED;
+    p.dash = Math.max(0, p.dash - dt);
+    p.x = Math.min(W() - RADIUS, Math.max(RADIUS, p.x + p.sx * speed * dt));
+    p.y = Math.min(H() - RADIUS, Math.max(RADIUS, p.y + p.sy * speed * dt));
+    if (Math.hypot(p.x - coin.x, p.y - coin.y) < RADIUS + COIN) {
+      p.score++;
+      placeCoin();
+      socket?.readyState === 1 && socket.send(JSON.stringify({ t: "buzz", player: id }));
+    }
+  }
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  ctx.clearRect(0, 0, W(), H());
+  ctx.fillStyle = "#fbbf24";
+  ctx.beginPath(); ctx.arc(coin.x, coin.y, COIN, 0, Math.PI * 2); ctx.fill();
+  for (const [id, p] of players) {
+    ctx.fillStyle = COLORS[(id - 1) % COLORS.length];
+    ctx.globalAlpha = now - p.seen > 1000 ? 0.4 : 1;
+    ctx.beginPath(); ctx.arc(p.x, p.y, RADIUS, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  hud.textContent = "";
+  if (!players.size) hud.textContent = "Waiting for badges…";
+  for (const [id, p] of players) {
+    const span = document.createElement("span");
+    span.style.color = COLORS[(id - 1) % COLORS.length];
+    span.textContent = `P${id}: ${p.score}`;
+    hud.append(span);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

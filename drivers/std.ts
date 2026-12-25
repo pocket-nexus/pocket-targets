@@ -125,5 +125,80 @@ export const imu = defineDriverInterface({
   },
 });
 
+/** Wi-Fi station. */
+export const wifi = defineDriverInterface({
+  id: "wifi",
+  version: 1,
+  description: "Wi-Fi station: join a network, link state",
+  state: {
+    /** 0 off (no network configured), 1 connecting, 2 connected (has an address), 3 failed (retrying). */
+    status: "i32",
+    /** The network joined or being joined; "" when none. */
+    ssid: "string",
+    /** The station's IPv4 address while connected, dotted; "" otherwise. */
+    ip: "string",
+    /** Signal strength in dBm while connected; 0 otherwise. */
+    rssi: "i32",
+  },
+  events: {
+    /** The station got an address. */
+    connected: "void",
+    /** The link went down; the value is the provider's reason code (ESP-IDF: `wifi_err_reason_t`). */
+    disconnected: "i32",
+  },
+  methods: {
+    /** The network the next `connect` joins. */
+    setSsid: ["ssid:string"],
+    /** Join the network named by `setSsid` ("" for an open network); `persist` keeps both across reboots. */
+    connect: ["persist:bool", "password:string"],
+    disconnect: [],
+    /** Disconnect and erase the stored network. */
+    forget: [],
+  },
+});
+
+/**
+ * One WebSocket client connection, text messages only. Messages that arrive
+ * are delivered through `inbox` with acknowledgement, so that none is lost
+ * between frames: read them with `useWebSocket` from
+ * `@pocketjs/targets/drivers/websocket`, not from the raw state.
+ */
+export const websocket = defineDriverInterface({
+  id: "websocket",
+  version: 1,
+  description: "WebSocket client (text messages)",
+  state: {
+    /** 0 closed, 1 connecting, 2 open, 3 closing. */
+    status: "i32",
+    /**
+     * The unacknowledged messages, oldest first: `<seq>|` and then `<length>:<text>` per message,
+     * `seq` the number of the first one and `length` in UTF-16 code units. See `drivers/websocket.ts`.
+     */
+    inbox: "string",
+    /** Close code of the last close (1006 when the connection failed). */
+    closeCode: "i32",
+    /** Messages received and sent since boot. */
+    received: "u32",
+    sent: "u32",
+    /** Messages dropped since boot: the inbox or the send queue was full, or one was too long. */
+    dropped: "u32",
+  },
+  events: {
+    opened: "void",
+    /** The connection closed or failed; the value is `closeCode`. */
+    closed: "i32",
+  },
+  methods: {
+    /** Connect to a `ws:` or `wss:` URL, closing the current connection first. */
+    open: ["url:string"],
+    /** Send a text message; queued while connecting, dropped while closed. */
+    send: ["data:string"],
+    /** Close with `code` (1000, or 3000..4999). */
+    close: ["code:i32"],
+    /** The application has handled the inbox up to message `seq`. */
+    ack: ["seq:u32"],
+  },
+});
+
 /** The interfaces in this file, by id. */
-export const standardDrivers = { battery, backlight, tone, haptics, button, power, imu } as const;
+export const standardDrivers = { battery, backlight, tone, haptics, button, power, imu, wifi, websocket } as const;
