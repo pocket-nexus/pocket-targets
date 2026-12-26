@@ -36,6 +36,7 @@ declare, and the Brick's own libraries take their place at run time.
 `compose({ mode: "aot" })` links a MicroTS application: no package, no QuickJS,
 and neither `audio.pcm` nor a worker. `compose({ allowHosts: ["api.example"] })`
 names the hosts a package's worker may fetch.
+[`examples/trimui-brick-fetch`](../../examples/trimui-brick-fetch/) does that.
 
 ## Files in the pak
 
