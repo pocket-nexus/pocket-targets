@@ -1,4 +1,5 @@
 export * from "./core/index.ts";
+export { std, standardDrivers } from "./drivers/index.ts";
 export {
   connectDevice,
   createEspIdfBoardTarget,

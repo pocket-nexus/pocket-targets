@@ -13,6 +13,7 @@
   "include": [
     "index.ts",
     "core/**/*.ts",
+    "drivers/**/*.ts",
     "kits/**/*.ts",
     "targets/**/*.ts",
     "tools/**/*.ts",

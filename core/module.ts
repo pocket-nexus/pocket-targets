@@ -5,6 +5,13 @@
 // product-local native plugin — distributed via npm/workspace packages and
 // composed across build systems (ESP-IDF, SiFli SCons, CMake, Zephyr, Cargo).
 import { isAbsolute, resolve } from "node:path";
+import {
+  collectDrivers,
+  driverBridgeSpec,
+  driverCapability,
+  isDriverBinding,
+  type DriverBinding,
+} from "./driver.ts";
 
 export const POCKET_NATIVE_MODULE_KIND = "pocket-native-module/1" as const;
 
@@ -204,6 +211,13 @@ export interface NativeModuleInput {
   readonly assets?: readonly ModulePakAssetBaker[];
   readonly hooks?: ModuleHooks;
   readonly bridge?: ModuleBridgeSpec;
+  /**
+   * Driver interfaces this module implements in native code (`provideDriver()`).
+   * Their state fields and events join the bridge schema, `driver.<id>` joins
+   * the host capabilities, and the generated `pocket_drivers_gen.h` declares
+   * the typed publishers and the method functions the module defines.
+   */
+  readonly drivers?: readonly DriverBinding[];
   readonly espIdf?: EspIdfModuleSpec;
   readonly sifli?: SifliModuleSpec;
   readonly aic?: AicModuleSpec;
@@ -261,6 +275,14 @@ export function defineNativeModule(input: NativeModuleInput): PocketNativeModule
         throw new TypeError(`native module "${input.id}" depends on an invalid module entry`);
       }
     }
+  }
+  if (input.drivers) {
+    for (const binding of input.drivers) {
+      if (!isDriverBinding(binding)) {
+        throw new TypeError(`native module "${input.id}" drivers must be created with provideDriver()`);
+      }
+    }
+    collectDrivers([input]);
   }
   if (input.assets) {
     for (const baker of input.assets) {
@@ -392,6 +414,8 @@ export function collectBridgeSchema(
   for (const mod of modules) {
     ingest(mod.bridge, mod.id);
   }
+  const drivers = collectDrivers(modules);
+  if (drivers.length) ingest(driverBridgeSpec(drivers), "drivers");
   ingest(extra, "app");
 
   return { fields, fieldTypes, events };
@@ -402,7 +426,11 @@ export function collectCapabilities(modules: readonly PocketNativeModule[]): rea
   const seen = new Set<string>();
   const out: string[] = [];
   for (const mod of modules) {
-    for (const cap of mod.capabilities ?? []) {
+    const caps = [
+      ...(mod.capabilities ?? []),
+      ...(mod.drivers ?? []).map((binding) => driverCapability(binding.interface)),
+    ];
+    for (const cap of caps) {
       if (!seen.has(cap)) {
         seen.add(cap);
         out.push(cap);

@@ -400,6 +400,32 @@ pocket_bridge_post_event("powerKey", 1);   // 进入队列，只投递一次
 槽位数量、事件队列深度、文本 / 数组长度上限都是 `pocket_app` 的 Kconfig 选项
 （`CONFIG_POCKET_BRIDGE_*`）。
 
+### 驱动接口
+
+驱动接口建立在设备桥之上，是某一项设备功能（电池、背光、蜂鸣、按键……）的类型化契约。应用代码导入接口，
+不出现板子的名字；由原生模块或 JS 代码提供实现。完整说明见 [drivers/README.md](./drivers/README.md)。
+
+```ts
+// 板级或产品模块：原生实现
+defineNativeModule({ id: "myboard-drivers", root: import.meta.dir,
+  drivers: [provideDriver(std.battery), provideDriver(std.button, { name: "keyA" })], … });
+
+// 应用（JS 模式）
+const battery = useDriver(std.battery);          // @pocketjs/targets/drivers/runtime
+<Text>{battery.available() ? `${battery.level()}%` : "--"}</Text>
+```
+
+- 组合时生成 `pocket_drivers_gen.h`：类型化的发布函数（`pocket_drv_battery_set_level(87)`）和模块需要定义的
+  方法原型（`void pocket_drv_backlight_setLevel(int32_t level, bool persist)`）；生成的分发器把
+  `backlight.setLevel 80 1` 请求转换为对这些函数的调用。模块的 C 代码只通过这个头文件与应用交互，
+  头文件再包含所在平台的设备桥头文件（ESP-IDF、Kindle Linux）。
+- 每个被提供的接口会给目标加上能力 `driver.<id>`；`app.features: ["driver.battery"]` 会让
+  `pocket check` 拒绝没有该实现的目标。
+- `provideJsDriver(iface, factory)` 在客户端用 JS 实现接口：可作为固件没有原生实现时的回退
+  （桌面预览、模拟器），也可作为覆盖（基于 `io.i2c` / `io.uart` worker 资源的驱动、组合其他驱动）。
+- `drivers/std.ts` 定义了 `battery`、`backlight`、`tone`、`haptics`、`button`、`power` 和 `imu`。
+  其他接口使用带命名空间的 id，例如 `sugarat.mic`（能力 `driver.sugarat.mic`，默认实例名 `mic`）。
+
 ## 保留自己的原生工程（Bare 模式）
 
 如果已有的 `idf.py`、`scons`、`cmake`、`west` 或 `cargo` 工程掌控着构建入口，可以生成 autolink

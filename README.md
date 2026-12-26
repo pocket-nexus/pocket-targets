@@ -439,6 +439,40 @@ pocket_bridge_post_event("powerKey", 1);   // queued, delivered once
 Slot count, event FIFO depth and text / array limits are Kconfig options of
 `pocket_app` (`CONFIG_POCKET_BRIDGE_*`).
 
+### Driver interfaces
+
+A driver interface is a typed contract for one device function (battery,
+backlight, tone, key, …) on top of the device bridge. Application code imports
+the interface and does not name the board; a native module or JS code
+provides it. [drivers/README.md](./drivers/README.md) is the reference.
+
+```ts
+// board or product module: native provider
+defineNativeModule({ id: "myboard-drivers", root: import.meta.dir,
+  drivers: [provideDriver(std.battery), provideDriver(std.button, { name: "keyA" })], … });
+
+// application (JS mode)
+const battery = useDriver(std.battery);          // @pocketjs/targets/drivers/runtime
+<Text>{battery.available() ? `${battery.level()}%` : "--"}</Text>
+```
+
+- Composition generates `pocket_drivers_gen.h` with typed publishers
+  (`pocket_drv_battery_set_level(87)`) and the method prototypes the module
+  defines (`void pocket_drv_backlight_setLevel(int32_t level, bool persist)`);
+  the generated dispatcher turns `backlight.setLevel 80 1` requests into those
+  calls. The module's C code reaches the app only through this header, which
+  includes the platform's bridge header (ESP-IDF, Kindle Linux).
+- Each provided interface adds `driver.<id>` to the target's capabilities;
+  `app.features: ["driver.battery"]` makes `pocket check` refuse targets
+  without a provider.
+- `provideJsDriver(iface, factory)` implements an interface in the guest: as a
+  fallback when the firmware has no native provider (desktop previews,
+  simulators), or as an override (drivers on `io.i2c` / `io.uart` worker
+  resources, composites of other drivers).
+- `drivers/std.ts` defines `battery`, `backlight`, `tone`, `haptics`, `button`,
+  `power` and `imu`. Other interfaces use a namespaced id such as
+  `sugarat.mic` (capability `driver.sugarat.mic`, default instance `mic`).
+
 ## Keeping your own native project (bare mode)
 
 When an existing `idf.py`, `scons`, `cmake`, `west` or `cargo` project owns
@@ -497,7 +531,8 @@ from a standalone SCons build.
 ## Repository layout
 
 ```text
-core/                      module model, DAG resolution, C dispatcher, autolink generators, PocketJS source lookup
+core/                      module model, DAG resolution, C dispatcher, driver glue generator, autolink generators, PocketJS source lookup
+drivers/                   driver interfaces: standard set (std.ts), guest runtime (runtime.ts, hub.ts), reference README
 kits/
   esp-idf/                 ESP-IDF adapter, AOT workspace generator, esptool helpers
     components/pocket_app/ JS/AOT app host component and device bridge

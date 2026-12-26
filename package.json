@@ -38,6 +38,7 @@
   "files": [
     "index.ts",
     "core",
+    "drivers",
     "kits",
     "targets",
     "tools",
@@ -59,6 +60,8 @@
     ".": "./index.ts",
     "./core": "./core/index.ts",
     "./bridge": "./kits/esp-idf/bridge.ts",
+    "./drivers": "./drivers/index.ts",
+    "./drivers/runtime": "./drivers/runtime.ts",
     "./kits/esp-idf": "./kits/esp-idf/index.ts",
     "./kits/sifli": "./kits/sifli/index.ts",
     "./kits/aic": "./kits/aic/index.ts",
