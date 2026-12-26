@@ -16,11 +16,11 @@ addresses.
 
 ## Status
 
-Measured on a nüvi 250 on 2026-12-26 with `examples/nuvi250-dashboard` and
-PocketJS 0.18.0. The program was loaded into RAM over USB:
+Measured on a nüvi 250 on 2026-12-26 with the [examples](#examples) and
+PocketJS 0.18.0. The programs were loaded into RAM over USB:
 
-- 1.10 MB program, 30 frames per second.
-- 17 ms for a frame that redraws the clock, 10 ms to 12 ms for a frame that
+- Programs of 1.0 MB to 1.2 MB, 30 frames per second.
+- 16 ms to 17 ms for a frame that redraws, 4 ms to 12 ms for a frame that
   changes nothing: the layout runs in every frame.
 - Clock, GPS state, satellites, backlight, tap, a finger that slides off a
   button, and `app.close` work. The touches came from a test build that writes
@@ -78,6 +78,14 @@ most 16 programs and cuts a name after 19 characters.
 For development, nuvi-kit's `nuvitool.py --app nuvi-hello.bin 60` runs the
 program from RAM over USB for at most 60 seconds, without writing to the
 storage.
+
+## Examples
+
+| Example | Shows |
+| --- | --- |
+| [`nuvi250-dashboard`](../../examples/nuvi250-dashboard/) | Every device value, and the backlight request |
+| [`nuvi250-trip`](../../examples/nuvi250-trip/) | A trip computer: a task that samples the GPS speed once per second |
+| [`nuvi250-lights`](../../examples/nuvi250-lights/) | The game Lights Out: a keyed list of 25 buttons |
 
 ## Device values and requests
 
