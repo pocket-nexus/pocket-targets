@@ -1,0 +1,29 @@
+# `kits/linux/adapter.ts` stages a wrapper of this manifest whose dependency
+# paths name the PocketJS source tree of the build.
+[package]
+name = "pocket-linux-host"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Runs one PocketJS application on a KMS output with a touch panel"
+
+[workspace]
+
+[dependencies]
+pocket-linux-panel = { path = "../rust/pocket_linux_panel" }
+pocket-runtime = { path = "../../../third_party/pocketjs/engine/runtime" }
+pocket-drivers = { path = "../../../third_party/pocketjs/engine/drivers" }
+pocket-spec = { path = "../../../third_party/pocketjs/engine/spec" }
+pocket-guest-rquickjs = { path = "../../../third_party/pocketjs/engine/guest-rquickjs" }
+pocket-linux-hooks = { path = "../../../third_party/pocketjs/platforms/linux/hooks" }
+libc = "0.2.191"
+
+[build-dependencies]
+pocket-profile-build = { path = "../../../third_party/pocketjs/engine/profile-build" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = "debuginfo"

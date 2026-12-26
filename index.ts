@@ -93,3 +93,18 @@ export {
   type PocketBookTargetSpec,
 } from "./kits/pocketbook/index.ts";
 export { pocketBook } from "./targets/pocketbook/index.ts";
+export {
+  createLinuxBoardTarget,
+  deployLinuxBuild,
+  parseLinuxDeployArgs,
+  renderLinuxService,
+  stageLinuxProject,
+  type ComposeLinuxOptions,
+  type LinuxBoardSpec,
+  type LinuxHostTarget,
+  type LinuxProgram,
+  type LinuxServiceSpec,
+  type ParsedLinuxDeployArgs,
+  type StagedLinuxProject,
+} from "./kits/linux/index.ts";
+export { m5stackCardputerZeroHdmi } from "./targets/m5stack-cardputer-zero/index.ts";
