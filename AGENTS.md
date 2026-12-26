@@ -33,6 +33,7 @@ dependency.
 | `@pocketjs/targets/kindle-kpw5` | `kindleKpw5` | `kindle-kpw5` | MT8110 | js only (no `mode` option) | `kindleKpw5Peripherals` |
 | `@pocketjs/targets/pocketbook` | `pocketBook` | `pocketbook` | PocketBook firmware (ARM Linux) | js only (no `compose()`) | — |
 | `@pocketjs/targets/m5stack-cardputer-zero` | `m5stackCardputerZeroHdmi` | `m5stack-cardputer-zero-hdmi` | RP3A0 (Raspberry Pi CM0, Linux KMS) | js only (`compose({ program, host, service })`, no `modules`) | — |
+| `@pocketjs/targets/garmin-nuvi250` | `garminNuvi250` | `garmin-nuvi250` | ARM926 (Garmin firmware) | aot only (no `compose()`) | — |
 
 The StickS3 host ID is `m5-sticks3`, not `m5stack-sticks3`; use it for
 `--target` and `pocket-targets-sync --target`. Viewports and capabilities are
@@ -88,12 +89,13 @@ pocket build --deploy -- --dry-run             # print the flash command without
   `--no-reset`, `--dry-run`; Kindle Linux accepts `--host/-H`, `--dir`,
   `--no-run`, `--background/-d`, `--library`/`--no-library`, `--icon`,
   `--kual`, `--dry-run`; PocketBook accepts `--mount/-m`, `--dry-run`; Linux KMS
-  accepts `--host/-H`, `--ssh-config`, `--dir`, `--enable`, `--no-run`, `--dry-run`. Any
+  accepts `--host/-H`, `--ssh-config`, `--dir`, `--enable`, `--no-run`, `--dry-run`; the nüvi
+  accepts `--mount/-m`, `--dry-run`. Any
   other argument is an error. `--merged` writes the whole image at `0x0` and erases
   NVS; do not add it unless the user asks for a full erase-and-write.
 - **Do not edit staged output** (`dist/runtime/idf-project/`,
   `aot-workspace/`, `sifli-project/`, `aic-app/`, `kindle-project/`,
-  `pocketbook-project/`, `linux-project/`, `autolink/`). Every build regenerates it.
+  `pocketbook-project/`, `linux-project/`, `nuvi-project/`, `autolink/`). Every build regenerates it.
   Change the config, the module definition or this package instead.
 - **The first build of a framework version downloads the PocketJS sources.**
   The npm framework has no native sources, so `core/pocketjs-source.ts`
@@ -234,6 +236,8 @@ build is expected.
 | PocketBook staging, Rust inkview host, cargo-zigbuild, USB deploy | `kits/pocketbook/adapter.ts`, `flash.ts`, `host/` |
 | Linux KMS staging, GL stub libraries, one-application program, SSH and systemd deploy | `kits/linux/adapter.ts`, `gl-stubs.ts`, `host/`, `flash.ts` |
 | Linux KMS/GLES output, cursor-plane overlay, evdev touch panel (Rust crate) | `kits/linux/rust/pocket_linux_panel/` |
+| nüvi staging, `device.ts` glue, USB storage deploy | `kits/nuvi/adapter.ts`, `flash.ts` |
+| nüvi 250 program: firmware calls, touch, software rendering | `targets/garmin-nuvi250/host/` |
 | One board's drivers, pins, bring-up | `targets/<board>/bsp/`, `targets/<board>/host/` |
 | One board's peripheral bridge | `targets/<board>/modules/` and its declaration in `targets/<board>/index.ts` |
 | Public exports | `package.json` `exports` and root `index.ts` |

@@ -109,4 +109,16 @@ export {
   type ParsedLinuxDeployArgs,
   type StagedLinuxProject,
 } from "./kits/linux/index.ts";
+export {
+  createNuviTarget,
+  deployNuviBuild,
+  detectNuviMounts,
+  parseNuviDeployArgs,
+  renderNuviFields,
+  stageNuviProject,
+  type NuviDeviceSpec,
+  type NuviHostTarget,
+  type ParsedNuviDeployArgs,
+} from "./kits/nuvi/index.ts";
 export { m5stackCardputerZeroHdmi } from "./targets/m5stack-cardputer-zero/index.ts";
+export { garminNuvi250 } from "./targets/garmin-nuvi250/index.ts";
