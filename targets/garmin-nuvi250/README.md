@@ -25,11 +25,12 @@ PocketJS 0.18.0, loaded into RAM over USB except for the deploy test:
 - Clock, GPS state, satellites, backlight, tap, a finger that slides off a
   button, and `app.close` work. The touches came from a test build that writes
   into the queue that the touch panel fills.
-- `--deploy` to the internal storage, the entry in the Tools menu, a start from
-  there, 68 seconds of running, and the return to the menu work.
+- `--deploy` to the internal storage and to the SD card, the entries in the
+  Tools menu, a start from there, and the return to the menu work. The longest
+  run was 68 seconds.
 
-Not tested yet: a finger on the panel, GPS position and speed, a program on the
-SD card, and longer sessions.
+Not tested yet: a finger on the panel, GPS position and speed, and longer
+sessions.
 
 ## Build and deploy
 
