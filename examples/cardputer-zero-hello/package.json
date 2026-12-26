@@ -1,0 +1,10 @@
+{
+  "name": "cardputer-zero-hello",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "pocket check",
+    "build": "pocket build",
+    "deploy": "pocket build --deploy --"
+  }
+}

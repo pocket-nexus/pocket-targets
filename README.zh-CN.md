@@ -29,6 +29,7 @@
 | [ArtInChip D125CxR-DEMO-V1.0](./targets/aic-d125-demo132/) | D125EDS | 7" 1024×600 MIPI-DSI（`ek79007ad`），按 2× 绘制为 512×300，GE2D GPU | 5 点触摸（GT911） | ✅ 仅 JS | — | Luban-Lite（SCons） |
 | [Amazon Kindle Paperwhite 5](./targets/kindle-kpw5/) | MediaTek MT8110 | 6.8" 1236×1648 300 PPI Carta 1200 墨水屏（`hwtcon_v2`），按 2× 绘制为 618×824 | 5 点触摸（`pt_mt`）、电源键 | ✅ 仅 JS | — | Kindle Linux（Zig CC + Cargo） |
 | [PocketBook 电子书阅读器](./targets/pocketbook/) | ARM Linux，glibc 2.23 | 墨水屏，经固件的 inkview 库输出；按 2× 绘制 480×272，居中显示，超出屏幕时缩小 | 触摸、按键 | ✅ 仅 JS | — | inkview（cargo-zigbuild） |
+| [M5Stack CardputerZero，HDMI](./targets/m5stack-cardputer-zero/) | RP3A0（Raspberry Pi CM0） | 720×1280 HDMI 触摸屏，按 2× 绘制 360×640，KMS 上的 GLES 2 | 5 点触摸（USB） | ✅ 仅 JS | — | Raspberry Pi OS（cargo-zigbuild、SSH） |
 
 **同一个 AtomS3 固件可同时运行在 AtomS3 和 AtomS3R 上**：BSP 在启动时从 eFuse 读取芯片封装，
 据此选择对应板子的引脚和芯片。AtomS3 目标只支持 AOT，因为 QuickJS guest 放不进内部 RAM。
@@ -47,6 +48,7 @@
 | D125CxR-DEMO-V1.0 | `@pocketjs/targets/aic-d125-demo132` | `aicD125Demo132` | `aic-d125-demo132` | 512×300，密度 2 | — |
 | Kindle Paperwhite 5 | `@pocketjs/targets/kindle-kpw5` | `kindleKpw5` | `kindle-kpw5` | 618×824，密度 2 | `kindleKpw5Peripherals` |
 | PocketBook | `@pocketjs/targets/pocketbook` | `pocketBook` | `pocketbook` | 480×272，密度 2 | —（没有 `compose()`） |
+| CardputerZero（HDMI） | `@pocketjs/targets/m5stack-cardputer-zero` | `m5stackCardputerZeroHdmi` | `m5stack-cardputer-zero-hdmi` | 360×640，密度 2 | —（`compose()` 接受程序，不接受模块） |
 
 每块 M5Stack 板子还把自己的 BSP 导出为原生模块（`m5stackTab5Bsp`、`m5stackStickS3Bsp` 等）；
 外设代码需要屏幕或触摸句柄的板子，还会导出宿主模块（`m5stackTab5Host`、`m5stackStopwatchHost`、
@@ -132,6 +134,7 @@ flowchart TB
 | ArtInChip D125 板子 | ArtInChip Luban-Lite 1.3.3（设置 `LUBAN_LITE_ROOT`，或安装在 `~/luban-lite`）、`scons`、Rust target `riscv32imafc-unknown-none-elf`、`upgcmd`（位于 `$LUBAN_LITE_ROOT/tools/scripts/upgcmd`） |
 | Kindle Paperwhite 5 | [Zig](https://ziglang.org/)（`zig` 在 `PATH` 中）、Rust target `armv7-unknown-linux-gnueabihf`、已获取 root SSH 访问权限的 Kindle（`ssh kindle`） |
 | PocketBook | [Zig](https://ziglang.org/)、[`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild)、`libclang`、Rust target `armv7-unknown-linux-gnueabi` |
+| CardputerZero（HDMI） | [Zig](https://ziglang.org/)、[`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild)、Rust target `aarch64-unknown-linux-gnu`、开发板的 root SSH 访问 |
 
 两种模式都需要 Rust：JS 构建会从源码编译 PocketJS 运行时静态库，AOT 构建还会编译应用库。
 当 `idf.py` 或 `scons` 不在 `PATH` 中时，构建适配器会自行 source `$IDF_PATH/export.sh`
@@ -198,7 +201,7 @@ pocket build --deploy -- --port /dev/cu.usbmodem101  # 构建后通过 USB 烧�
 
 `pocket build` 默认输出到配置文件旁的 `dist/runtime/`，可用 `--out` 指定其他目录。
 生成的原生工程保留在该目录下便于排查：ESP-IDF 为 `idf-project/`、`idf-build/`，AOT 模式还有
-`aot-workspace/`；SiFli 为 `sifli-project/`；ArtInChip Luban-Lite 为 `aic-app/`；Kindle Linux 为 `kindle-project/`；PocketBook 为 `pocketbook-project/`。`sdkconfig.defaults`、`proj.conf` 或 `defconfig` 发生变化时，
+`aot-workspace/`；SiFli 为 `sifli-project/`；ArtInChip Luban-Lite 为 `aic-app/`；Kindle Linux 为 `kindle-project/`；PocketBook 为 `pocketbook-project/`；Linux KMS 为 `linux-project/`。`sdkconfig.defaults`、`proj.conf` 或 `defconfig` 发生变化时，
 下一次构建会清除旧配置并重新配置。
 
 `--` 之后的参数传给烧录工具：
@@ -215,6 +218,12 @@ pocket build --deploy -- --port /dev/cu.usbmodem101  # 构建后通过 USB 烧�
 
 PocketBook 部署到通过 USB 挂载的设备：`--mount <dir>` / `-m` 指定设备存储的根目录
 （默认取第一个含有 `applications` 目录的已挂载卷），`--dry-run` 只打印要复制的文件。
+
+Linux KMS 开发板经 SSH 部署：`--host <ssh-host>` / `-H`（默认
+`$POCKET_LINUX_HOST`）、`--ssh-config <file>`、`--dir <remote-dir>`（默认
+`/opt/pocketjs/<output>`）、`--enable`（同时设为开机启动）、`--no-run` 和
+`--dry-run`。部署会安装一个 systemd 单元；如果目录不是 `pocket build`
+安装的，部署会拒绝替换它。
 
 ## 组合模块
 
@@ -274,6 +283,12 @@ export default defineHostConfig({
 | `cflags`、`ldflags`、`defines` | 额外的编译/链接参数与宏定义 |
 | `host` | 改用另一份 `pocket.host.json` |
 | `sshHost` | 覆盖 `--deploy` 默认的 SSH 主机别名 |
+
+| Linux KMS `compose()` 选项 | 作用 |
+| --- | --- |
+| `program` | `{ root }`：用自己的 Cargo 包替换 kit 的单应用程序，基于 `pocket-linux-panel` 编写 |
+| `host` | 另一个 `pocket.host.json` |
+| `service` | systemd 单元的字段：`user`、`groups`、`conflicts`、`after`、`minFreeKbytes`、`polkit`、`description` |
 
 ### Kindle 墨水屏刷新
 
@@ -446,6 +461,7 @@ kits/
   aic/                     ArtInChip Luban-Lite SCons 适配器与 upgcmd 辅助
   kindle/                  Kindle Linux 墨水屏适配器、C 运行时宿主、Zig CC + Cargo 构建与 SSH/图书库部署辅助
   pocketbook/              PocketBook 适配器、Rust inkview 宿主（host/）、cargo-zigbuild 构建与 USB 存储部署
+  linux/                   Linux KMS 适配器、GL 桩库、单应用 Rust 宿主（host/）、KMS 与触摸 crate（rust/）、SSH 与 systemd 部署
 targets/<board>/
   index.ts                 原生模块 + 板子目标（createEspIdfBoardTarget / createSifliBoardTarget / createAicBoardTarget / createKindleBoardTarget / createPocketBookTarget）
   pocket.host.json         宿主契约：视口、刷新节奏、能力

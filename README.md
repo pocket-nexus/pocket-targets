@@ -33,6 +33,7 @@ AOT crate.
 | [ArtInChip D125CxR-DEMO-V1.0](./targets/aic-d125-demo132/) | D125EDS | 7" 1024×600 MIPI-DSI (`ek79007ad`), drawn as 512×300 at 2×, GE2D GPU | 5-point touch (GT911) | ✅ only | — | Luban-Lite (SCons) |
 | [Amazon Kindle Paperwhite 5](./targets/kindle-kpw5/) | MediaTek MT8110 | 6.8" 1236×1648 300 PPI Carta 1200 E-Ink (`hwtcon_v2`), drawn as 618×824 at 2× | 5-point touch (`pt_mt`), power key | ✅ only | — | Kindle Linux (Zig CC + Cargo) |
 | [PocketBook e-readers](./targets/pocketbook/) | ARM Linux, glibc 2.23 | E-Ink through the firmware's inkview library, drawn as 480×272 at 2×, centered and scaled down to fit | Touch, keys | ✅ only | — | inkview (cargo-zigbuild) |
+| [M5Stack CardputerZero, HDMI](./targets/m5stack-cardputer-zero/) | RP3A0 (Raspberry Pi CM0) | 720×1280 HDMI touch panel, drawn as 360×640 at 2×, GLES 2 on KMS | 5-point touch (USB) | ✅ only | — | Raspberry Pi OS (cargo-zigbuild, SSH) |
 
 **One AtomS3 image runs on both the AtomS3 and the AtomS3R**: the BSP reads the
 chip package from eFuse at boot and selects that board's pins and chips. The
@@ -53,6 +54,7 @@ RAM.
 | D125CxR-DEMO-V1.0 | `@pocketjs/targets/aic-d125-demo132` | `aicD125Demo132` | `aic-d125-demo132` | 512×300, density 2 | — |
 | Kindle Paperwhite 5 | `@pocketjs/targets/kindle-kpw5` | `kindleKpw5` | `kindle-kpw5` | 618×824, density 2 | `kindleKpw5Peripherals` |
 | PocketBook | `@pocketjs/targets/pocketbook` | `pocketBook` | `pocketbook` | 480×272, density 2 | — (no `compose()`) |
+| CardputerZero (HDMI) | `@pocketjs/targets/m5stack-cardputer-zero` | `m5stackCardputerZeroHdmi` | `m5stack-cardputer-zero-hdmi` | 360×640, density 2 | — (`compose()` takes a program, not modules) |
 
 Each M5Stack board also exports its BSP as a native module
 (`m5stackTab5Bsp`, `m5stackStickS3Bsp`, …) and, on the boards whose
@@ -149,6 +151,7 @@ the adapter derives a new host contract that includes them.
 | ArtInChip D125 boards | ArtInChip Luban-Lite 1.3.3 (`LUBAN_LITE_ROOT` set, or installed at `~/luban-lite`), `scons`, Rust target `riscv32imafc-unknown-none-elf`, `upgcmd` (ships in `$LUBAN_LITE_ROOT/tools/scripts/upgcmd`) |
 | Kindle Paperwhite 5 | [Zig](https://ziglang.org/) (`zig` on `PATH`), Rust target `armv7-unknown-linux-gnueabihf`, root SSH access to the Kindle (`ssh kindle`) |
 | PocketBook | [Zig](https://ziglang.org/), [`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild), `libclang`, Rust target `armv7-unknown-linux-gnueabi` |
+| CardputerZero (HDMI) | [Zig](https://ziglang.org/), [`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild), Rust target `aarch64-unknown-linux-gnu`, root SSH access to the board |
 
 Rust is needed in both modes: JS builds compile the PocketJS runtime archive
 from source, AOT builds also compile the app library. The build adapters
@@ -223,7 +226,7 @@ pocket build --deploy -- --port /dev/cu.usbmodem101  # build, then flash over US
 `pocket build` writes to `dist/runtime/` beside the config unless `--out`
 names another directory. The staged native project stays there for
 inspection: `idf-project/`, `idf-build/` and, in AOT mode, `aot-workspace/`
-(ESP-IDF); `sifli-project/` (SiFli); `aic-app/` (ArtInChip Luban-Lite); `kindle-project/` (Kindle Linux); `pocketbook-project/` (PocketBook). A changed `sdkconfig.defaults`,
+(ESP-IDF); `sifli-project/` (SiFli); `aic-app/` (ArtInChip Luban-Lite); `kindle-project/` (Kindle Linux); `pocketbook-project/` (PocketBook); `linux-project/` (Linux KMS). A changed `sdkconfig.defaults`,
 `proj.conf`, or `defconfig` triggers a clean reconfigure on the next build.
 
 Arguments after `--` go to the flasher:
@@ -242,6 +245,12 @@ Without `--merged`, the ESP-IDF deploy writes each segment from
 PocketBook deploys to a device mounted over USB: `--mount <dir>` / `-m` names
 its storage root (default: the first mounted volume with an `applications`
 directory), and `--dry-run` prints the copies only.
+
+Linux KMS boards deploy over SSH: `--host <ssh-host>` / `-H` (default
+`$POCKET_LINUX_HOST`), `--ssh-config <file>`, `--dir <remote-dir>` (default
+`/opt/pocketjs/<output>`), `--enable` (also start at boot), `--no-run` and
+`--dry-run`. The deploy installs a systemd unit and refuses to replace a
+directory that `pocket build` did not install.
 
 ## Composing modules
 
@@ -302,6 +311,12 @@ export default defineHostConfig({
 | `cflags`, `ldflags`, `defines` | Extra compiler/linker flags and preprocessor defines |
 | `host` | Another `pocket.host.json` |
 | `sshHost` | Override default SSH host alias for `--deploy` |
+
+| Linux KMS `compose()` option | Effect |
+| --- | --- |
+| `program` | `{ root }`: a Cargo package of your own in place of the kit's one-application program, built on `pocket-linux-panel` |
+| `host` | Another `pocket.host.json` |
+| `service` | Fields of the systemd unit: `user`, `groups`, `conflicts`, `after`, `minFreeKbytes`, `polkit`, `description` |
 
 ### Kindle E-Ink refresh
 
@@ -492,6 +507,7 @@ kits/
   aic/                     ArtInChip Luban-Lite SCons adapter and upgcmd helpers
   kindle/                  Kindle Linux E-Ink adapter, C runtime host, Zig CC + Cargo builder, SSH/Library deploy helpers
   pocketbook/              PocketBook adapter, Rust inkview host (host/), cargo-zigbuild builder, USB storage deploy
+  linux/                   Linux KMS adapter, GL stub libraries, one-application Rust host (host/), KMS/touch crate (rust/), SSH and systemd deploy
 targets/<board>/
   index.ts                 native modules + board target (createEspIdfBoardTarget / createSifliBoardTarget / createAicBoardTarget / createKindleBoardTarget / createPocketBookTarget)
   pocket.host.json         host contract: viewport, cadences, capabilities

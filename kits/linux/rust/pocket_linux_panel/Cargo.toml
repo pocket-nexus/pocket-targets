@@ -1,0 +1,23 @@
+# `kits/linux/adapter.ts` stages a wrapper of this manifest whose dependency
+# paths name the PocketJS source tree of the build.
+[package]
+name = "pocket-linux-panel"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "KMS/GLES 2 display output and evdev touch panel for PocketJS programs on Linux boards"
+
+[lib]
+name = "pocket_linux_panel"
+
+[dependencies]
+pocket-drivers = { path = "../../../third_party/pocketjs/engine/drivers" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+pocket-linux-drm = { path = "../../../third_party/pocketjs/platforms/linux/drm" }
+pocket-linux-evdev = { path = "../../../third_party/pocketjs/platforms/linux/evdev" }
+pocket-gles = { path = "../../../third_party/pocketjs/gfx/gles/pocket-gles" }
+pocket-gles2 = { path = "../../../third_party/pocketjs/gfx/gles/pocket-gles2" }
+drm = { version = "0.14.1", default-features = false }
+libc = "0.2.191"
