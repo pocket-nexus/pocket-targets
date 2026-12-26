@@ -17,7 +17,7 @@ addresses.
 ## Status
 
 Measured on a nüvi 250 on 2026-12-26 with the [examples](#examples) and
-PocketJS 0.18.0. The programs were loaded into RAM over USB:
+PocketJS 0.18.0, loaded into RAM over USB except for the deploy test:
 
 - Programs of 1.0 MB to 1.2 MB, 30 frames per second.
 - 16 ms to 17 ms for a frame that redraws, 4 ms to 12 ms for a frame that
@@ -25,9 +25,11 @@ PocketJS 0.18.0. The programs were loaded into RAM over USB:
 - Clock, GPS state, satellites, backlight, tap, a finger that slides off a
   button, and `app.close` work. The touches came from a test build that writes
   into the queue that the touch panel fills.
+- `--deploy` to the internal storage, the entry in the Tools menu, a start from
+  there, 68 seconds of running, and the return to the menu work.
 
-Not tested yet: a start from the Tools menu, `--deploy`, a finger on the panel,
-GPS position and speed, and sessions longer than 45 seconds.
+Not tested yet: a finger on the panel, GPS position and speed, a program on the
+SD card, and longer sessions.
 
 ## Build and deploy
 
@@ -71,7 +73,8 @@ bunx pocket build --deploy                 # device in storage mode, or its SD c
 
 The deploy copies the program to `Garmin/Apps/` on the only mounted volume that
 has a `Garmin` directory, and replaces a program of the same name there;
-`--mount <dir>` names another volume. The Tools menu
+`--mount <dir>` names another volume. A device with a map card shows two such
+volumes, so it needs `--mount`. The Tools menu
 lists the programs behind its down arrow, named after the file. It shows at
 most 16 programs and cuts a name after 19 characters.
 
