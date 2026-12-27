@@ -31,6 +31,7 @@
 | [Amazon Kindle Paperwhite 5](./targets/kindle-kpw5/) | MediaTek MT8110 | 6.8" 1236×1648 300 PPI Carta 1200 墨水屏（`hwtcon_v2`），按 2× 绘制为 618×824 | 5 点触摸（`pt_mt`）、电源键 | ✅ 仅 JS | — | Kindle Linux（Zig CC + Cargo） |
 | [PocketBook 电子书阅读器](./targets/pocketbook/) | ARM Linux，glibc 2.23 | 墨水屏，经固件的 inkview 库输出；按 2× 绘制 480×272，居中显示，超出屏幕时缩小 | 触摸、按键 | ✅ 仅 JS | — | inkview（cargo-zigbuild） |
 | [M5Stack CardputerZero，HDMI](./targets/m5stack-cardputer-zero/) | RP3A0（Raspberry Pi CM0） | 720×1280 HDMI 触摸屏，按 2× 绘制 360×640，KMS 上的 GLES 2 | 5 点触摸（USB） | ✅ 仅 JS | — | Raspberry Pi OS（cargo-zigbuild、SSH） |
+| [Garmin nüvi 250](./targets/garmin-nuvi250/) | ARM926（ARMv5TE） | 3.5" 320×240 LCD，软件渲染 | 触摸 | — | ✅ 仅 AOT | 打过补丁的原厂固件中的一个程序（Cargo + clang） |
 | [TrimUI Brick](./targets/trimui-brick/) | 全志 A133P | 1024×768 屏幕，按 2× 绘制 512×384，经 SDL2 使用 GLES 2 | 按键 | ✅ 默认 | ✅ | NextUI（cargo-zigbuild、adb） |
 
 **同一个 AtomS3 固件可同时运行在 AtomS3 和 AtomS3R 上**：BSP 在启动时从 eFuse 读取芯片封装，
@@ -52,6 +53,7 @@
 | Kindle Paperwhite 5 | `@pocketjs/targets/kindle-kpw5` | `kindleKpw5` | `kindle-kpw5` | 618×824，密度 2 | `kindleKpw5Peripherals` |
 | PocketBook | `@pocketjs/targets/pocketbook` | `pocketBook` | `pocketbook` | 480×272，密度 2 | —（没有 `compose()`） |
 | CardputerZero（HDMI） | `@pocketjs/targets/m5stack-cardputer-zero` | `m5stackCardputerZeroHdmi` | `m5stack-cardputer-zero-hdmi` | 360×640，密度 2 | —（`compose()` 接受程序，不接受模块） |
+| nüvi 250 | `@pocketjs/targets/garmin-nuvi250` | `garminNuvi250` | `garmin-nuvi250` | 320×240 | —（没有 `compose()`） |
 | TrimUI Brick | `@pocketjs/targets/trimui-brick` | `trimuiBrick` | `trimui-brick` | 512×384，密度 2 | —（`compose()` 接受模式和主机名，不接受模块） |
 
 每块 M5Stack 板子还把自己的 BSP 导出为原生模块（`m5stackTab5Bsp`、`m5stackStickS3Bsp` 等）；
@@ -139,6 +141,7 @@ flowchart TB
 | Kindle Paperwhite 5 | [Zig](https://ziglang.org/)（`zig` 在 `PATH` 中）、Rust target `armv7-unknown-linux-gnueabihf`、已获取 root SSH 访问权限的 Kindle（`ssh kindle`） |
 | PocketBook | [Zig](https://ziglang.org/)、[`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild)、`libclang`、Rust target `armv7-unknown-linux-gnueabi` |
 | CardputerZero（HDMI） | [Zig](https://ziglang.org/)、[`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild)、Rust target `aarch64-unknown-linux-gnu`、开发板的 root SSH 访问 |
+| nüvi 250 | `clang`、`ld.lld`、`llvm-objcopy`、PocketJS 所用 Rust 工具链的 `rust-src`；打过 [nuvi-kit](https://github.com/vuksavic/nuvi-kit) `apps` 补丁的设备 |
 | TrimUI Brick | [Zig](https://ziglang.org/)、[`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild)、Rust target `aarch64-unknown-linux-gnu`、`adb`、高于 0.18.0 的 PocketJS |
 
 两种模式都需要 Rust：JS 构建会从源码编译 PocketJS 运行时静态库，AOT 构建还会编译应用库。
@@ -206,6 +209,7 @@ pocket build --deploy -- --port /dev/cu.usbmodem101  # 构建后通过 USB 烧�
 
 `pocket build` 默认输出到配置文件旁的 `dist/runtime/`，可用 `--out` 指定其他目录。
 生成的原生工程保留在该目录下便于排查：ESP-IDF 为 `idf-project/`、`idf-build/`，AOT 模式还有
+`aot-workspace/`；SiFli 为 `sifli-project/`；ArtInChip Luban-Lite 为 `aic-app/`；Kindle Linux 为 `kindle-project/`；PocketBook 为 `pocketbook-project/`；Linux KMS 为 `linux-project/`；nüvi 为 `nuvi-project/`。`sdkconfig.defaults`、`proj.conf` 或 `defconfig` 发生变化时，
 `aot-workspace/`；SiFli 为 `sifli-project/`；ArtInChip Luban-Lite 为 `aic-app/`；Kindle Linux 为 `kindle-project/`；PocketBook 为 `pocketbook-project/`；Linux KMS 为 `linux-project/`；NextUI 为 `nextui-project/`。`sdkconfig.defaults`、`proj.conf` 或 `defconfig` 发生变化时，
 下一次构建会清除旧配置并重新配置。
 
@@ -230,6 +234,8 @@ Linux KMS 开发板经 SSH 部署：`--host <ssh-host>` / `-H`（默认
 `--dry-run`。部署会安装一个 systemd 单元；如果目录不是 `pocket build`
 安装的，部署会拒绝替换它。
 
+nüvi 部署到通过 USB 挂载的设备存储或 SD 卡：`--mount <dir>` / `-m` 指定存储的根目录
+（默认取唯一含有 `Garmin` 目录的已挂载卷），`--dry-run` 只打印要复制的文件。
 NextUI 设备经 `adb` 部署：`--serial <id>` / `-s` 指定设备，`--dry-run` 只打印命令。
 部署会替换 SD 卡上的 `Tools/<platform>/<output>.pak` 并保留其中的 `args.txt`；
 如果该 pak 不是 `pocket build` 安装的，部署会拒绝替换它。
@@ -503,6 +509,9 @@ kits/
   kindle/                  Kindle Linux 墨水屏适配器、C 运行时宿主、Zig CC + Cargo 构建与 SSH/图书库部署辅助
   pocketbook/              PocketBook 适配器、Rust inkview 宿主（host/）、cargo-zigbuild 构建与 USB 存储部署
   linux/                   Linux KMS 适配器、GL 桩库、单应用 Rust 宿主（host/）、KMS 与触摸 crate（rust/）、SSH 与 systemd 部署
+  nuvi/                    nüvi 适配器（AOT，Cargo + clang + ld.lld），USB 存储部署
+targets/<board>/
+  index.ts                 原生模块 + 板子目标（createEspIdfBoardTarget / createSifliBoardTarget / createAicBoardTarget / createKindleBoardTarget / createPocketBookTarget / createNuviTarget）
   nextui/                  NextUI 适配器，SDL2、GLES 2 与 ALSA 链接桩库，Tools pak，adb 部署
 targets/<board>/
   index.ts                 原生模块 + 板子目标（createEspIdfBoardTarget / createSifliBoardTarget / createAicBoardTarget / createKindleBoardTarget / createPocketBookTarget / createNextUiTarget）

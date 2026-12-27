@@ -35,6 +35,7 @@ AOT crate.
 | [Amazon Kindle Paperwhite 5](./targets/kindle-kpw5/) | MediaTek MT8110 | 6.8" 1236×1648 300 PPI Carta 1200 E-Ink (`hwtcon_v2`), drawn as 618×824 at 2× | 5-point touch (`pt_mt`), power key | ✅ only | — | Kindle Linux (Zig CC + Cargo) |
 | [PocketBook e-readers](./targets/pocketbook/) | ARM Linux, glibc 2.23 | E-Ink through the firmware's inkview library, drawn as 480×272 at 2×, centered and scaled down to fit | Touch, keys | ✅ only | — | inkview (cargo-zigbuild) |
 | [M5Stack CardputerZero, HDMI](./targets/m5stack-cardputer-zero/) | RP3A0 (Raspberry Pi CM0) | 720×1280 HDMI touch panel, drawn as 360×640 at 2×, GLES 2 on KMS | 5-point touch (USB) | ✅ only | — | Raspberry Pi OS (cargo-zigbuild, SSH) |
+| [Garmin nüvi 250](./targets/garmin-nuvi250/) | ARM926 (ARMv5TE) | 3.5" 320×240 LCD, software-rendered | Touch | — | ✅ only | A program of the patched stock firmware (Cargo + clang) |
 | [TrimUI Brick](./targets/trimui-brick/) | Allwinner A133P | 1024×768 panel, drawn as 512×384 at 2×, GLES 2 through SDL2 | Buttons | ✅ default | ✅ | NextUI (cargo-zigbuild, adb) |
 
 **One AtomS3 image runs on both the AtomS3 and the AtomS3R**: the BSP reads the
@@ -58,6 +59,7 @@ RAM.
 | Kindle Paperwhite 5 | `@pocketjs/targets/kindle-kpw5` | `kindleKpw5` | `kindle-kpw5` | 618×824, density 2 | `kindleKpw5Peripherals` |
 | PocketBook | `@pocketjs/targets/pocketbook` | `pocketBook` | `pocketbook` | 480×272, density 2 | — (no `compose()`) |
 | CardputerZero (HDMI) | `@pocketjs/targets/m5stack-cardputer-zero` | `m5stackCardputerZeroHdmi` | `m5stack-cardputer-zero-hdmi` | 360×640, density 2 | — (`compose()` takes a program, not modules) |
+| nüvi 250 | `@pocketjs/targets/garmin-nuvi250` | `garminNuvi250` | `garmin-nuvi250` | 320×240 | — (no `compose()`) |
 | TrimUI Brick | `@pocketjs/targets/trimui-brick` | `trimuiBrick` | `trimui-brick` | 512×384, density 2 | — (`compose()` takes a mode and hosts, not modules) |
 
 Each M5Stack board also exports its BSP as a native module
@@ -156,6 +158,7 @@ the adapter derives a new host contract that includes them.
 | Kindle Paperwhite 5 | [Zig](https://ziglang.org/) (`zig` on `PATH`), Rust target `armv7-unknown-linux-gnueabihf`, root SSH access to the Kindle (`ssh kindle`) |
 | PocketBook | [Zig](https://ziglang.org/), [`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild), `libclang`, Rust target `armv7-unknown-linux-gnueabi` |
 | CardputerZero (HDMI) | [Zig](https://ziglang.org/), [`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild), Rust target `aarch64-unknown-linux-gnu`, root SSH access to the board |
+| nüvi 250 | `clang`, `ld.lld`, `llvm-objcopy`, `rust-src` for PocketJS's Rust toolchain; a device with the [nuvi-kit](https://github.com/vuksavic/nuvi-kit) patch `apps` |
 | TrimUI Brick | [Zig](https://ziglang.org/), [`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild), Rust target `aarch64-unknown-linux-gnu`, `adb`, a PocketJS newer than 0.18.0 |
 
 Rust is needed in both modes: JS builds compile the PocketJS runtime archive
@@ -231,6 +234,7 @@ pocket build --deploy -- --port /dev/cu.usbmodem101  # build, then flash over US
 `pocket build` writes to `dist/runtime/` beside the config unless `--out`
 names another directory. The staged native project stays there for
 inspection: `idf-project/`, `idf-build/` and, in AOT mode, `aot-workspace/`
+(ESP-IDF); `sifli-project/` (SiFli); `aic-app/` (ArtInChip Luban-Lite); `kindle-project/` (Kindle Linux); `pocketbook-project/` (PocketBook); `linux-project/` (Linux KMS); `nuvi-project/` (nüvi). A changed `sdkconfig.defaults`,
 (ESP-IDF); `sifli-project/` (SiFli); `aic-app/` (ArtInChip Luban-Lite); `kindle-project/` (Kindle Linux); `pocketbook-project/` (PocketBook); `linux-project/` (Linux KMS); `nextui-project/` (NextUI). A changed `sdkconfig.defaults`,
 `proj.conf`, or `defconfig` triggers a clean reconfigure on the next build.
 
@@ -257,6 +261,9 @@ Linux KMS boards deploy over SSH: `--host <ssh-host>` / `-H` (default
 `--dry-run`. The deploy installs a systemd unit and refuses to replace a
 directory that `pocket build` did not install.
 
+The nüvi deploys to its storage or SD card mounted over USB: `--mount <dir>` /
+`-m` names the storage root (default: the only mounted volume with a `Garmin`
+directory), and `--dry-run` prints the copy only.
 NextUI devices deploy over `adb`: `--serial <id>` / `-s` names the device, and
 `--dry-run` prints the commands only. The deploy replaces
 `Tools/<platform>/<output>.pak` on the SD card, keeps its `args.txt`, and
@@ -559,6 +566,9 @@ kits/
   kindle/                  Kindle Linux E-Ink adapter, C runtime host, Zig CC + Cargo builder, SSH/Library deploy helpers
   pocketbook/              PocketBook adapter, Rust inkview host (host/), cargo-zigbuild builder, USB storage deploy
   linux/                   Linux KMS adapter, GL stub libraries, one-application Rust host (host/), KMS/touch crate (rust/), SSH and systemd deploy
+  nuvi/                    nüvi adapter (AOT, Cargo + clang + ld.lld), USB storage deploy
+targets/<board>/
+  index.ts                 native modules + board target (createEspIdfBoardTarget / createSifliBoardTarget / createAicBoardTarget / createKindleBoardTarget / createPocketBookTarget / createNuviTarget)
   nextui/                  NextUI adapter, link stubs for SDL2, GLES 2 and ALSA, Tools pak, adb deploy
 targets/<board>/
   index.ts                 native modules + board target (createEspIdfBoardTarget / createSifliBoardTarget / createAicBoardTarget / createKindleBoardTarget / createPocketBookTarget / createNextUiTarget)

@@ -7,7 +7,6 @@
 #![allow(unused_variables)]
 use microts::{
     runtime::{AotApp, AotGuest},
-    spec::btn,
     HasButton, HasRelativeAxis, Host, Input, Ui,
 };
 use pocket_runtime::{GuestEnvironment, GuestFrame, Runtime, RuntimeError};
@@ -28,7 +27,7 @@ impl Host for BrickHost {
         self.0
     }
 }
-impl HasButton<{ btn::CROSS }> for BrickHost {}
+impl<const MASK: u32> HasButton<MASK> for BrickHost {}
 impl HasRelativeAxis<0> for BrickHost {}
 
 pub type App = generated::AppApp<generated::AppModel, BrickHost>;

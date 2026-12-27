@@ -43,6 +43,7 @@ export const POCKETJS_PLATFORM_PATHS = {
   kindle: "programs/sdk/archive/Cargo.toml",
   pocketbook: "engine/ui-surface/Cargo.toml",
   linux: "platforms/linux/drm/Cargo.toml",
+  nuvi: "engine/microts-runtime/Cargo.toml",
 } as const;
 
 export type PocketJsSourcePlatform = keyof typeof POCKETJS_PLATFORM_PATHS;

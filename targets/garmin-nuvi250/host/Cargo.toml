@@ -1,0 +1,29 @@
+# `kits/nuvi/adapter.ts` stages a wrapper of this manifest whose dependency
+# paths name the PocketJS source tree of the build.
+[package]
+name = "pocket-garmin-nuvi250"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Runs one MicroTS application on the Garmin nüvi 250, as a program of its firmware"
+
+[workspace]
+
+[lib]
+crate-type = ["staticlib"]
+test = false
+bench = false
+
+[dependencies]
+microts = { path = "../../../third_party/pocketjs/engine/microts-runtime", features = ["critical-section"] }
+pocket-raster = { path = "../../../third_party/pocketjs/engine/raster" }
+pocket-render = { path = "../../../third_party/pocketjs/engine/render" }
+linked_list_allocator = { version = "0.10.5", default-features = false }
+critical-section = { version = "1.2", features = ["restore-state-bool"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+panic = "abort"
+debug = false
