@@ -46,6 +46,35 @@ keep alpha. The renderer copies a matching row of opaque texels into the
 strip and assigns the area class. On an older checkout with `Gray8Class`,
 the compiler keeps the existing color formats.
 
+**EPIC, the chip's 2D engine, draws those rows** when the PocketJS checkout
+defines `POCKET_DISPLAY_GRAY_BLIT`: the renderer hands the display each run of
+rows that shows an image one texel per pixel, untinted and at full opacity,
+and `host/epd_blit.c` runs the engine for it. With an older checkout the
+target builds without the callback and the CPU draws every image.
+
+- **The engine writes RGB565, and the palette makes that a gray and a class.**
+  It reads the texels as indices (L8). A palette entry of red 0, green
+  `gray >> 5` and blue `gray & 31` is the 16-bit word whose low byte is the
+  gray and whose high byte is 0, the area class. The strip is the layer below
+  the texels, so an entry of alpha 0 leaves its pixel.
+- **256×32 pixels take 13,100 CPU cycles (55 µs at 240 MHz)** with the panel
+  idle and 21,100 while it scans: LCDC1 reads the panel state from the same
+  PSRAM as the texels. In the film of `examples/epaper-mv` the engine takes 3.2
+  to 4.7 cycles per pixel and the rasterizer 8 to 9.5. The six seconds of that
+  film that show photographs draw 242 frames instead of 237, with 1.75 s in
+  the renderer instead of 1.89 s; frames without images take the same time.
+- **The SF32LB57 engine holds one palette of 256 entries.** Writing it takes
+  3,100 cycles, once per run of rows whose palette differs from the last.
+- **The rasterizer keeps** runs of fewer than 256 pixels and images whose
+  palette has an alpha between 0 and 255, which it blends. An image that is
+  scaled, turned or tinted is never handed over.
+- **At start the host draws 37×7 pixels with the engine**, with a palette and
+  without one, and compares them with the rasterizer's bytes. A chip whose
+  engine writes other bytes, or does not end the run, keeps the rasterizer
+  and prints `the 2D engine does not draw as the rasterizer`. A run that does
+  not end later resets the engine, and after three the engine is left alone.
+- `compose({ projConf: ["CONFIG_EPD_EPIC_BLIT=n"] })` leaves the engine off.
+
 When blocks settle, the driver can request up to **four repaint rectangles**.
 It spends spare rectangles on gaps between groups of blocks, largest saved
 area first. Two blocks at opposite ends of a strip then request two blocks
@@ -216,6 +245,7 @@ A module that lists `sifliSf32lb57EpdGyd7n6Host` in `depends` can include
 | `host/epd_hold.{h,c}` | Lets the ink settle behind moving shapes |
 | `host/epd_page.{h,c}` | What the application drew, for content that moves |
 | `host/epd_bytes.h` | Four pixels at a time with the Cortex-M33 DSP instructions |
+| `host/epd_blit.{h,c}`, `host/epd_blit_port.h` | Rows of images through EPIC, and the registers it takes |
 | `host/epd_display.{h,c}` | PocketJS display output: strips, moves, convergence, full refresh |
 | `host/main.c` | Firmware entry |
 | `host/psram_code.lds` | Linker script fragment: the engines run from PSRAM |
@@ -232,7 +262,26 @@ A module that lists `sifliSf32lb57EpdGyd7n6Host` in `depends` can include
   `epd_hold` treats it by the last one it had. Where text stood before, its
   strokes may stay up to three frames longer than the pixels around them. Keep
   a blinking area on for 12 frames or more.
-- The SDK's LCD device and EPIC stay off: the panel driver owns LCDC1 and its
-  interrupt.
+- The SDK's LCD device and EPIC driver stay off: the panel driver owns LCDC1
+  and its interrupt, and `host/epd_blit_port.h` writes EPIC's registers and
+  polls its end flag with the interrupt off.
+- EPIC draws images only. Its output formats have no pixel of a gray and a
+  class: GRAY8 writes one byte for a pixel where the strip has two, and its
+  256×32 pixels took 16,600 cycles against 10,100 for RGB565, from RAM to RAM.
+  Its blend works on the color fields of RGB565, across which a gray does not
+  carry. Fills, text, translucent images and the conversion to the panel stay
+  on the CPU.
 - `CONFIG_EPD_VCOM_MV` is 2100. Set the value on the panel's label with
   `compose({ projConf: ["CONFIG_EPD_VCOM_MV=…"] })`.
+
+## Where a frame's time goes
+
+`compose({ projConf: ["CONFIG_EPD_PROFILE=y"] })` prints three lines on the
+console for each second in which blocks were written, in microseconds of the
+thread that runs the application:
+
+| Line | Fields |
+| --- | --- |
+| `frames=` | frames advanced and `drawn`; `advance` (application and layout), `present` and its parts `draw` (renderer), `tone` (`epd_tone`), `write` (streaming core) and `move`; `after` (convergence and held pixels) |
+| `blocks=` | blocks converted and `moved`, `strips`; `retire` of the scan thread, its longest pass and the longest frame interrupt; `overflows` of the frame interrupt |
+| `blit=` | the part of `draw` spent in EPIC; runs `drawn` and `declined`, `jobs`, `pixels`, palettes written (`tables`), textures written out of the data cache (`cleans`), `faults` |

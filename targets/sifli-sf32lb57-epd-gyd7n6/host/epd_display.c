@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "bf0_hal.h"
+#include "epd_blit.h"
 #include "epd_bytes.h"
 #include "epd_hold.h"
 #include "epd_page.h"
@@ -16,6 +17,14 @@
 
 #ifndef POCKET_PIXEL_FORMAT_GRAY8_CLASS
 #error "This PocketJS has no Gray8Class render target; see targets/sifli-sf32lb57-epd-gyd7n6/README.md"
+#endif
+
+/* PocketJS hands rows of images to the display from the version that has this
+ * flag on. */
+#if defined(POCKET_DISPLAY_GRAY_BLIT) && defined(EPD_EPIC_BLIT)
+#define BLIT POCKET_DISPLAY_GRAY_BLIT
+#else
+#define BLIT 0u
 #endif
 
 _Static_assert(EPD_TONE_AREA == POCKET_PIXEL_CLASS_TONE &&
@@ -92,7 +101,7 @@ static int32_t descriptor(void *context, pocket_display_descriptor *out) {
       .stride_bytes = EPD_DISPLAY_WIDTH * 2u,
       .target_kind = POCKET_TARGET_CPU_VISIBLE,
       .flags = POCKET_DISPLAY_FRAME_STORAGE | POCKET_DISPLAY_PARTIAL_REFRESH |
-               POCKET_DISPLAY_RETAINED_MOVE,
+               POCKET_DISPLAY_RETAINED_MOVE | BLIT,
       /* Damage covers whole blocks: the streaming core writes them. */
       .refresh_width = EPD_BLOCK,
       .refresh_height = EPD_BLOCK,
@@ -135,6 +144,36 @@ static int32_t acquire(void *context, const pocket_rect *region, pocket_target *
                          .surface = &strip_surface};
   return POCKET_STATUS_OK;
 }
+
+#if BLIT
+/* The rasterizer asks where it is about to draw an image as it is. */
+static int32_t blit(void *context, const pocket_gray_blit *b) {
+  (void)context;
+  if (b == NULL || b->struct_size < sizeof(*b))
+    return POCKET_STATUS_INVALID;
+  /* The rows lie in the strip. */
+  const uintptr_t at = (uintptr_t)b->pixels - (uintptr_t)strip;
+  if (b->width == 0u || b->height == 0u || b->pixel_format != POCKET_PIXEL_FORMAT_GRAY8_CLASS ||
+      at >= sizeof(strip) || b->stride_bytes / 2u < b->width ||
+      b->height > EPD_DISPLAY_STRIP_ROWS ||
+      (b->height - 1u) * b->stride_bytes + 2u * (size_t)b->width > sizeof(strip) - at ||
+      (b->format != POCKET_TEX_FORMAT_GRAY8 && b->format != POCKET_TEX_FORMAT_INDEXED8) ||
+      (b->format == POCKET_TEX_FORMAT_INDEXED8) != (b->palette != NULL))
+    return POCKET_STATUS_INVALID;
+  const epd_blit_rows rows = {.pixels = b->pixels,
+                              .stride = b->stride_bytes,
+                              .width = b->width,
+                              .height = b->height,
+                              .texels = b->texels,
+                              .texel_bytes = b->texel_byte_length,
+                              .texel_width = b->texel_width,
+                              .x = b->x,
+                              .y = b->y,
+                              .palette = b->palette,
+                              .revision = b->revision};
+  return epd_blit_draw(&rows) ? POCKET_STATUS_OK : POCKET_STATUS_UNSUPPORTED;
+}
+#endif
 
 static uint32_t hold_tick(void) {
   return (uint32_t)((uint64_t)rt_tick_get() * 1000u / RT_TICK_PER_SECOND / EPD_HOLD_TICK_MS);
@@ -403,6 +442,10 @@ bool epd_display_init(void) {
   epd_tone_init();
   epd_hold_init(hold, STRIPS * COLUMNS);
   epd_page_init(&drawn);
+#if BLIT
+  if (!epd_blit_init())
+    rt_kprintf("[epd] the 2D engine does not draw as the rasterizer: the CPU draws images\n");
+#endif
   settled_at = frame_tick = hold_tick();
   return epd_panel_start(&config);
 }
@@ -461,6 +504,10 @@ static const pocket_display_output_v1 DISPLAY = {.struct_size = sizeof(DISPLAY),
                                                  .wait = wait,
                                                  .frame_identity = identity,
                                                  .move_pixels = move_pixels,
-                                                 .host_damage = host_damage};
+                                                 .host_damage = host_damage,
+#if BLIT
+                                                 .blit = blit,
+#endif
+};
 
 const pocket_display_output_v1 *epd_display_vtable(void) { return &DISPLAY; }

@@ -26,7 +26,13 @@ export const sifliSf32lb57EpdGyd7n6Host = defineNativeModule({
   root: import.meta.dir,
   description: "E0470A03 e-paper display output: tone mapping, grayscale convergence, full refresh",
   sifli: {
-    sources: ["host/epd_display.c", "host/epd_hold.c", "host/epd_page.c", "host/epd_tone.c"],
+    sources: [
+      "host/epd_blit.c",
+      "host/epd_display.c",
+      "host/epd_hold.c",
+      "host/epd_page.c",
+      "host/epd_tone.c",
+    ],
     includeDirs: ["host"],
     linkerScripts: ["host/psram_code.lds"],
   },
@@ -86,7 +92,16 @@ config BSP_TOUCH_SAMPLE_HZ
 # PocketJS's draw list code takes 55 KB of SRAM.
 config POCKETJS_SRAM_CODE
     bool
-    default y`;
+    default y
+
+# Images drawn one texel per pixel go through the chip's 2D engine.
+config EPD_EPIC_BLIT
+    bool "Draw images with EPIC"
+    default y
+
+config EPD_PROFILE
+    bool "Print the time of each stage of a frame, once per second"
+    default n`;
 
 /** Composable SiFli SF32LB57 e-paper board target (SiFli SDK / SCons). */
 export const sifliSf32lb57EpdGyd7n6 = createSifliBoardTarget({

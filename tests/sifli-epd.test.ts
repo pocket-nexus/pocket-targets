@@ -28,6 +28,7 @@ describe.skipIf(!cc)("SF32LB57 e-paper C code on the host", () => {
   const tone = join(dir, "tone");
   const hold = join(dir, "hold");
   const page = join(dir, "page");
+  const blit = join(dir, "blit");
 
   const compile = (args: string[], out: string) => {
     const run = Bun.spawnSync(
@@ -68,6 +69,13 @@ describe.skipIf(!cc)("SF32LB57 e-paper C code on the host", () => {
       ],
       page,
     );
+    compile(
+      [
+        "-DEPD_BLIT_TEST", "-I", join(board, "host"),
+        join(board, "host/epd_blit.c"), join(root, "tests/sifli-epd-blit.c"),
+      ],
+      blit,
+    );
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -102,6 +110,11 @@ describe.skipIf(!cc)("SF32LB57 e-paper C code on the host", () => {
 
   test("tone mapping equals its rules for every gray, class and mask position", () => {
     const run = Bun.spawnSync([tone], { stdout: "pipe", stderr: "pipe" });
+    expect(run.exitCode, run.stdout.toString() + run.stderr.toString()).toBe(0);
+  });
+
+  test("image rows the 2D engine draws are the bytes the rasterizer writes", () => {
+    const run = Bun.spawnSync([blit], { stdout: "pipe", stderr: "pipe" });
     expect(run.exitCode, run.stdout.toString() + run.stderr.toString()).toBe(0);
   });
 });

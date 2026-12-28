@@ -13,6 +13,10 @@
 #include "pocket_profile.h"
 #include "pocket_spec.h"
 #include "sifli_epd_host.h"
+#ifdef EPD_PROFILE
+#include "epd_blit.h"
+#include "epd_panel.h"
+#endif
 
 #define GUEST_HEAP (4u * 1024u * 1024u)
 #define GUEST_STACK (110u * 1024u)
@@ -79,14 +83,90 @@ static uint64_t now_us(void) {
   return ticks * 1000000u / RT_TICK_PER_SECOND;
 }
 
+#ifdef EPD_PROFILE
+/* One line per second while frames are drawn: where the time of the thread
+ * went, in microseconds. `draw` is the present without the conversion and the
+ * streaming core; the thread that retires runs above this one, inside any of
+ * them. */
+static struct {
+  uint32_t since, frames, drawn;
+  uint32_t advance, present, after;
+  epd_display_stats display;
+  epd_panel_stats panel;
+  epd_blit_stats blit;
+} profile;
+
+static void profile_frame(uint32_t advance, uint32_t present, uint32_t after, bool drawn) {
+  const uint32_t per_us = HAL_RCC_GetHCLKFreq(CORE_ID_HCPU) / 1000000u;
+  const uint32_t now = HAL_DBG_DWT_GetCycles();
+  ++profile.frames;
+  profile.drawn += drawn;
+  profile.advance += advance;
+  profile.present += present;
+  profile.after += after;
+  if (now - profile.since < per_us * 1000000u)
+    return;
+  epd_display_stats display;
+  epd_panel_stats panel;
+  epd_blit_stats blit;
+  epd_display_stats_get(&display);
+  epd_panel_stats_get(&panel);
+  epd_blit_stats_get(&blit);
+  const uint32_t tone = display.tone_cycles - profile.display.tone_cycles;
+  const uint32_t write = display.write_cycles - profile.display.write_cycles;
+  const uint32_t move = display.move_cycles - profile.display.move_cycles;
+  const uint32_t blocks = display.blocks - profile.display.blocks;
+  /* Blocks that moved are also sent after the present. */
+  const uint32_t converted = tone + write + move;
+  const uint32_t draw = profile.present > converted ? profile.present - converted : 0u;
+  if (blocks != 0u || display.moved != profile.display.moved) {
+    /* The console holds 127 characters of a line. */
+    rt_kprintf("[epd] frames=%u drawn=%u advance=%u present=%u draw=%u tone=%u write=%u move=%u "
+               "after=%u\n",
+               (unsigned)profile.frames, (unsigned)profile.drawn,
+               (unsigned)(profile.advance / per_us), (unsigned)(profile.present / per_us),
+               (unsigned)(draw / per_us),
+               (unsigned)(tone / per_us), (unsigned)(write / per_us), (unsigned)(move / per_us),
+               (unsigned)(profile.after / per_us));
+    rt_kprintf("[epd] blocks=%u moved=%u strips=%u retire=%u retire_max=%u isr_max=%u "
+               "overflows=%u\n",
+               (unsigned)blocks, (unsigned)(display.moved - profile.display.moved),
+               (unsigned)(display.flushes - profile.display.flushes),
+               (unsigned)((panel.retire_cycles - profile.panel.retire_cycles) / per_us),
+               (unsigned)(panel.retire_cycles_max / per_us),
+               (unsigned)(panel.interrupt_cycles_max / per_us),
+               (unsigned)(panel.overflows - profile.panel.overflows));
+    /* `blit` is the part of `draw` that waited for the 2D engine. */
+    rt_kprintf("[epd] blit=%u drawn=%u declined=%u jobs=%u pixels=%u tables=%u cleans=%u "
+               "faults=%u\n",
+               (unsigned)((blit.cycles - profile.blit.cycles) / per_us),
+               (unsigned)(blit.drawn - profile.blit.drawn),
+               (unsigned)(blit.declined - profile.blit.declined),
+               (unsigned)(blit.jobs - profile.blit.jobs),
+               (unsigned)(blit.pixels - profile.blit.pixels),
+               (unsigned)(blit.tables - profile.blit.tables),
+               (unsigned)(blit.cleans - profile.blit.cleans), (unsigned)blit.faults);
+  }
+  profile.since = now;
+  profile.frames = profile.drawn = 0;
+  profile.advance = profile.present = profile.after = 0;
+  profile.display = display;
+  profile.panel = panel;
+  profile.blit = blit;
+}
+#endif
+
 /* Present the frame, or drop it: a module may ask for that, and the panel
  * takes no pixels while it clears itself. The next present draws it. */
-static int32_t present(bool wanted) {
+static int32_t present(bool wanted, uint32_t *after) {
+  *after = 0;
   if (!wanted || !epd_display_ready() ||
       (pocket_modules_has_before_present() && pocket_modules_before_present(NULL, runtime) != 0))
     return pocket_runtime_skip_presentation(runtime);
   const int32_t status = pocket_runtime_present(runtime);
+  const uint32_t presented = HAL_DBG_DWT_GetCycles();
   epd_display_presented();
+  *after = HAL_DBG_DWT_GetCycles() - presented;
   return status;
 }
 
@@ -111,13 +191,23 @@ static int run(void) {
     if (due == 0u)
       continue;
     pocket_modules_before_frame(NULL);
+    const uint32_t started = HAL_DBG_DWT_GetCycles();
     int32_t status = pocket_runtime_advance(runtime);
+    const uint32_t advanced = HAL_DBG_DWT_GetCycles();
+    uint32_t after = 0;
+    bool behind = true;
     if (status == POCKET_STATUS_OK) {
       CHECK(pocket_tick_schedule_deadline(schedule, &deadline));
-      const bool behind = now_us() >= deadline && skipped < MAX_SKIPPED;
+      behind = now_us() >= deadline && skipped < MAX_SKIPPED;
       skipped = behind ? skipped + 1u : 0u;
-      status = present(!behind);
+      status = present(!behind, &after);
     }
+#ifdef EPD_PROFILE
+    profile_frame(advanced - started, HAL_DBG_DWT_GetCycles() - advanced - after, after, !behind);
+#else
+    (void)started;
+    (void)advanced;
+#endif
     pocket_modules_after_frame(NULL, status);
     if (status != POCKET_STATUS_OK)
       rt_kprintf("[epd] frame status=%d guest=%s\n", (int)status, pocket_sifli_guest_error(guest));
