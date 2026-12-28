@@ -2,6 +2,7 @@ idf_component_register(
   SRCS
     "src/board.c"
     "src/epd.c"
+    "src/epd_diff.c"
     "src/epd_drive.c"
     "src/epd_panel.c"
     "src/regs.c"

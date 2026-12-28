@@ -101,7 +101,8 @@ static void transpose(uint32_t at[SIDE]) {
       EXCHANGE(at[i], at[i + step], step, mask);
 }
 
-void tone_block(const uint8_t *pixels, size_t stride, m5_papermono_epd_block *out) {
+static inline __attribute__((always_inline)) void
+convert(const uint8_t *pixels, size_t stride, m5_papermono_epd_block *out, bool binary) {
   /* Two white pixels of an area: most of a page. */
   const uint32_t paper = 0x00ff00ffu | (uint32_t)TONE_AREA * 0x01000100u;
   const unsigned last = M5_PAPERMONO_EPD_TONES - 1u;
@@ -121,13 +122,15 @@ void tone_block(const uint8_t *pixels, size_t stride, m5_papermono_epd_block *ou
         /* A pixel that is white or black when still is so while moving. */
         const unsigned dark = ink == last || (ink != 0u && t->black > limits[at & 7u]);
         black |= dark << at;
-        inks[at / 8u] |= planes_of[ink] << (at & 7u);
-        grays |= (ink != 0u) & (ink != last);
+        if (!binary) {
+          inks[at / 8u] |= planes_of[ink] << (at & 7u);
+          grays |= (ink != 0u) & (ink != last);
+        }
       }
     }
     /* The panel's memory has the first of eight rows in the highest bit. */
     out->black[y ^ 7u] = black;
-    for (unsigned p = 0; p < 4u; ++p)
+    for (unsigned p = 0; !binary && p < 4u; ++p)
       out->tone[p][y ^ 7u] = (inks[0] >> 8u * p & 0xffu) | (inks[1] >> 8u * p & 0xffu) << 8 |
                              (inks[2] >> 8u * p & 0xffu) << 16 | (inks[3] >> 8u * p & 0xffu) << 24;
     any |= black;
@@ -140,4 +143,12 @@ void tone_block(const uint8_t *pixels, size_t stride, m5_papermono_epd_block *ou
     return;
   for (unsigned p = 0; p < 4u; ++p)
     transpose(out->tone[p]);
+}
+
+void tone_block(const uint8_t *pixels, size_t stride, m5_papermono_epd_block *out) {
+  convert(pixels, stride, out, false);
+}
+
+void tone_binary(const uint8_t *pixels, size_t stride, m5_papermono_epd_block *out) {
+  convert(pixels, stride, out, true);
 }

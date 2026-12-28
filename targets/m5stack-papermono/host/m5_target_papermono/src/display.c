@@ -97,7 +97,11 @@ static int32_t flush(void *context, const pocket_rect *regions, size_t count, ui
   m5_papermono_epd_block block;
   for (; blocks != 0u; blocks &= blocks - 1u) {
     const unsigned column = (unsigned)__builtin_ctz(blocks);
+#if CONFIG_M5_PAPERMONO_EPD_1BPP
+    tone_binary(strip + column * SIDE * 2u, STRIDE, &block);
+#else
     tone_block(strip + column * SIDE * 2u, STRIDE, &block);
+#endif
     m5_papermono_epd_write(strip_region.y / SIDE, column, &block);
   }
   *token = ++next_token;

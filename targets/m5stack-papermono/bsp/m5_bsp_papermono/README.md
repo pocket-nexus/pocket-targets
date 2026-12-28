@@ -8,7 +8,7 @@ dependency.
 - Targets: `esp32s3` only.
 - ESP-IDF: `>=6.0,<6.3`.
 - Registry dependencies: none.
-- PSRAM: 915 KB for the state of the panel's pixels.
+- Panel state in PSRAM uses 915 KB in grayscale mode or about 192 KB in 1 bpp mode.
 - Compiled with `-Wall -Wextra -Werror`.
 
 ## In @pocketjs/targets
@@ -33,11 +33,11 @@ dependency.
 | `m5_papermono_buzzer(hz, volume)` | Square wave, 40 to 12000 Hz; 0 ends it |
 | `m5_papermono_power_off` | The PM1 switches the board off; the picture stays |
 | `m5_papermono_i2c` | The internal bus, for devices this component does not drive |
-| `m5_papermono_epd_write(row, column, block)` | Content of a block of 32×32 pixels: 1 bit black/white while it changes, 4 bits of ink when still |
+| `m5_papermono_epd_write(row, column, block)` | A 32×32 block with a black mask and, in grayscale mode, four planes of ink when still |
 | `m5_papermono_epd_commit` | After the last block of a frame |
-| `m5_papermono_epd_clean` | The whole screen to black, a shake, to white and back |
+| `m5_papermono_epd_clean` | Clear the whole screen and restore the latest content |
 | `m5_papermono_epd_rest` | Wait until everything is shown, then switch the panel's supply off |
-| `m5_papermono_epd_chart` | The chart of [Measuring the grays](#measuring-the-grays) |
+| `m5_papermono_epd_chart` | [Gray patches](#measuring-the-grays) or 16 dot densities in 1 bpp mode |
 | `m5_papermono_epd_stats_get` | Scans, measured frame time, time spent on the last scan's data |
 
 A block that is written with what it already shows costs a comparison and
@@ -71,7 +71,37 @@ The controller's source lines are the rows of the portrait screen and its gate
 lines are the columns: RAM X is y, RAM Y is x, both count up, and the highest
 bit of a byte is its first row. The bits of a block's words are in that order.
 
-### Why not a full refresh per frame
+### 1 bpp differential updates
+
+`CONFIG_M5_PAPERMONO_EPD_1BPP=y` selects the fixed 105-byte LUT in
+[`src/epd_diff.c`](./src/epd_diff.c). Each changed picture fills both SSD1677
+RAM planes. Command `0x26` takes the previous picture and `0x24` the new one.
+In RAM, black is 0 and white is 1. The panel task sets VCOM register `0x2c`
+to `0x30` and loads the LUT with command `0x32`. The two bits select the
+following sequence at rate code F.
+
+| Old / new | First 10 frames | Next 10 frames | Final frame |
+| --- | --- | --- | --- |
+| 0 / 0 or 1 / 1 | VSS | VSS | VSS |
+| 0 / 1 | White | White | VSS |
+| 1 / 0 | Black | Black | VSS |
+
+The application draws into one 48,000-byte image and publishes changed blocks
+to a second image at commit. The panel task keeps two more images for the
+last completed scan and the one in progress. It advances the pair only after
+BUSY ends successfully. Commits during a scan replace the pending image.
+Sending both planes in full prevents a difference from a previous scan from
+driving a pixel twice.
+
+Startup and recovery use a separate clear waveform of 34 frames each of
+black, white, black and white, then one frame at VSS. The next update starts
+from white. Cleaning is manual in this mode. It returns the image to white
+before the clear and restores the latest committed image afterwards.
+
+### Default grayscale mode
+
+The following sections on charge, gray levels and automatic cleaning describe
+the default mode.
 
 The waveforms in the panel's memory take 0.3 s and more, and the controller
 does not accept a new picture while one runs. This component writes its own

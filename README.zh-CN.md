@@ -24,7 +24,7 @@
 | [M5Stack CoreP4X (C157)](./targets/m5stack-corep4x/) | ESP32-P4 rev 3 | 2.64" 480×480 MIPI-DSI，双缓冲 | 触摸 | ✅ 默认 | ✅ | ESP-IDF |
 | [M5Stack StopWatch (C152)](./targets/m5stack-stopwatch/) | ESP32-S3 | 1.75" 466×466 圆形 AMOLED，TE 同步 | 触摸 | ✅ 默认 | ✅ | ESP-IDF |
 | [M5Stack StickS3 (K150)](./targets/m5stack-sticks3/) | ESP32-S3 + 8 MB PSRAM | 1.14" 135×240 IPS | 正面与侧面按键（需外设模块） | ✅ 默认 | ✅ | ESP-IDF |
-| [M5Stack PaperMono (C153、C153-Lite)](./targets/m5stack-papermono/) | ESP32-S3R8 | 3.97" 480×800 墨水屏（SSD1677），16 级灰阶，每秒约 47 次扫描，软件渲染 | 触摸、KEY1、KEY2 | ✅ 默认（[需要 PocketJS 源码检出](./targets/m5stack-papermono/README.md#build-and-flash)） | ✅（同左） | ESP-IDF |
+| [M5Stack PaperMono (C153、C153-Lite)](./targets/m5stack-papermono/) | ESP32-S3R8 | 3.97" 480×800 墨水屏（SSD1677），16 级灰阶（每秒约 47 次扫描）或 1 bpp 差分刷新，软件渲染 | 触摸、KEY1、KEY2 | ✅ 默认（[需要 PocketJS 源码检出](./targets/m5stack-papermono/README.md#build-and-flash)） | ✅（同左） | ESP-IDF |
 | [Sugarat 圆屏徽章](./targets/sugarat-esp32s3-round/)（SDGOODS ESP32-S3） | ESP32-S3R8 | 1.85" 360×360 圆形 ST77916 QSPI LCD，TE 同步 | 触摸、按键（驱动实例 `key`） | ✅ 默认 | ✅ | ESP-IDF |
 | [M5Stack AtomS3 / AtomS3R](./targets/m5stack-atoms3/) | ESP32-S3，不使用 PSRAM | 0.85" 128×128 IPS | 屏幕按键（需外设模块） | — | ✅ 仅 AOT | ESP-IDF |
 | [SiFli SF32LB57 MosaicoX](./targets/sifli-sf32lb57-mosaicox/) | SF32LB57 | 480×480 AMOLED，EPIC GPU | 触摸、KEY1 | ✅ 仅 JS | — | SiFli SDK（SCons） |
@@ -562,6 +562,7 @@ targets/<board>/
 tools/sync.ts              pocket-targets-sync 命令行
 examples/tab5-hello/       Tab5 最小触摸示例
 examples/papermono-hello/  PaperMono 示例：16 级灰阶、动画、触摸与前光
+examples/papermono-diff/   PaperMono 黑白两种底色下的 1 bpp 差分刷新
 examples/sugarat-drivers/  Sugarat 圆屏徽章驱动接口示例（电池、背光、蜂鸣、按键）
 examples/sugarat-gamepad/  两块 Sugarat 徽章作为浏览器游戏手柄（Wi-Fi、对端链路、Bun 中继）
 examples/kindle-ink-studio/ Kindle Paperwhite 5 墨水屏创意工作室示例

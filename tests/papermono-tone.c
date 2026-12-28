@@ -38,6 +38,9 @@ static unsigned ink(unsigned x, unsigned y) {
 
 static void convert(void) {
   tone_block((const uint8_t *)pixels, sizeof(pixels[0]), &block);
+  m5_papermono_epd_block binary;
+  tone_binary((const uint8_t *)pixels, sizeof(pixels[0]), &binary);
+  assert(binary.grays == 0 && memcmp(binary.black, block.black, sizeof(block.black)) == 0);
   unsigned grays = 0;
   for (unsigned y = 0; y < 32; ++y)
     for (unsigned x = 0; x < 32; ++x) {

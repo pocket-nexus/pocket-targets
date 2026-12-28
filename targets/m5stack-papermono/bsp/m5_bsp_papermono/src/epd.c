@@ -10,12 +10,14 @@
 #include <string.h>
 
 #include "board.h"
+#include "epd_diff.h"
 #include "epd_drive.h"
 #include "epd_panel.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
 
@@ -29,7 +31,13 @@ static const char *TAG = "m5_papermono_epd";
 #define KEEP_ALIVE_MS 3000u
 #define RETRY_MS 1000u
 
+#if CONFIG_M5_PAPERMONO_EPD_1BPP
+static diff_drive *s_diff;
+static SemaphoreHandle_t s_submit;
+static _Atomic bool s_clean;
+#else
 static drive s_drive;
+#endif
 static TaskHandle_t s_task;
 static m5_papermono_epd_stats s_stats;
 static portMUX_TYPE s_stats_lock = portMUX_INITIALIZER_UNLOCKED;
@@ -42,6 +50,26 @@ static uint32_t now_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
 
 /* ---- API ----------------------------------------------------------------------------- */
 
+#if CONFIG_M5_PAPERMONO_EPD_1BPP
+void m5_papermono_epd_write(unsigned row, unsigned column,
+                            const m5_papermono_epd_block *content) {
+  if (row < DRIVE_ROWS && column < DRIVE_COLUMNS)
+    diff_put(s_diff, row, column, content);
+}
+
+void m5_papermono_epd_commit(void) {
+  xSemaphoreTake(s_submit, portMAX_DELAY);
+  const bool changed = diff_commit(s_diff);
+  xSemaphoreGive(s_submit);
+  if (changed)
+    xTaskNotifyGive(s_task);
+}
+
+void m5_papermono_epd_clean(void) {
+  atomic_store(&s_clean, true);
+  xTaskNotifyGive(s_task);
+}
+#else
 void m5_papermono_epd_write(unsigned row, unsigned column,
                             const m5_papermono_epd_block *content) {
   if (row < DRIVE_ROWS && column < DRIVE_COLUMNS)
@@ -60,6 +88,7 @@ void m5_papermono_epd_clean(void) {
   drive_clean(&s_drive);
   xTaskNotifyGive(s_task);
 }
+#endif
 
 void m5_papermono_epd_chart(uint32_t ms) {
   atomic_store(&s_chart_ms, ms);
@@ -87,6 +116,81 @@ void m5_papermono_epd_stats_get(m5_papermono_epd_stats *out) {
 
 /* ---- Scans ---------------------------------------------------------------------------- */
 
+#if CONFIG_M5_PAPERMONO_EPD_1BPP
+static esp_err_t wipe(bool border) {
+  const esp_err_t err = epd_panel_scan(diff_clear_lut, border, NULL);
+  if (err == ESP_OK) {
+    xSemaphoreTake(s_submit, portMAX_DELAY);
+    diff_restart(s_diff);
+    xSemaphoreGive(s_submit);
+  }
+  return err;
+}
+
+static esp_err_t scan_pair(void) {
+  const int64_t started = esp_timer_get_time();
+  /* An activation uses the entire RAM, even if the previous transfer was a
+   * window. Rewrite both images so stale differences cannot fire again. */
+  for (unsigned column = 0; column < DRIVE_COLUMNS; ++column) {
+    epd_panel_planes *const planes = epd_panel_planes_get();
+    diff_column(s_diff, column, planes->bw, planes->red);
+    epd_panel_write(planes, column, 0, DRIVE_ROWS);
+  }
+  epd_panel_flush();
+  const int64_t written = esp_timer_get_time();
+  uint32_t busy_us = 0;
+  const esp_err_t err = epd_panel_scan(diff_lut, false, &busy_us);
+  if (err != ESP_OK)
+    return err;
+  diff_complete(s_diff);
+  portENTER_CRITICAL(&s_stats_lock);
+  ++s_stats.scans;
+  s_stats.frame_us = busy_us / (DIFF_FRAMES + 1u);
+  s_stats.period_us = (uint32_t)(started - s_scanned_at);
+  s_stats.write_us = (uint32_t)(written - started);
+  s_stats.write_bytes = 2u * sizeof(diff_image);
+  portEXIT_CRITICAL(&s_stats_lock);
+  s_scanned_at = started;
+#if CONFIG_M5_PAPERMONO_EPD_LOG
+  if (s_stats.scans <= 3u)
+    ESP_LOGI(TAG, "1bpp scan %u: RAM %u bytes in %u us, BUSY %u us", (unsigned)s_stats.scans,
+             (unsigned)s_stats.write_bytes, (unsigned)s_stats.write_us, (unsigned)busy_us);
+#endif
+  return ESP_OK;
+}
+
+static esp_err_t refresh_binary(uint32_t chart, bool *idle) {
+  *idle = false;
+  if (atomic_exchange(&s_clean, false)) {
+    const esp_err_t err = diff_blank(s_diff) ? scan_pair() : ESP_OK;
+    if (err != ESP_OK)
+      return err;
+    const esp_err_t cleared = wipe(false);
+    if (cleared != ESP_OK || !chart)
+      return cleared;
+  }
+  if (chart) {
+    diff_chart(s_diff);
+    const esp_err_t err = scan_pair();
+    if (err != ESP_OK)
+      return err;
+    const uint32_t start = now_ms();
+    while (now_ms() - start < chart && !atomic_load(&s_clean) &&
+           !atomic_load(&s_rest_wanted) && atomic_load(&s_chart_ms) == 0u)
+      vTaskDelay(pdMS_TO_TICKS(20) + 1);
+    /* Restore the newest application image even if the app has been idle. */
+    xSemaphoreTake(s_submit, portMAX_DELAY);
+    s_diff->pending = true;
+    xSemaphoreGive(s_submit);
+    return ESP_OK;
+  }
+  xSemaphoreTake(s_submit, portMAX_DELAY);
+  const bool changed = diff_prepare(s_diff);
+  xSemaphoreGive(s_submit);
+  *idle = !changed;
+  return changed ? scan_pair() : ESP_OK;
+}
+#else
 /* Two scans of different length give the length of a frame and what a scan
  * takes besides its frames. */
 static void measure(unsigned frames, uint32_t busy_us) {
@@ -242,6 +346,8 @@ static esp_err_t draw_chart(void) {
   return err;
 }
 
+#endif
+
 /* ---- The task ------------------------------------------------------------------------------ */
 
 /* Bring the panel to a known state: white, without charge. */
@@ -263,7 +369,9 @@ static void begin_until_it_works(bool reset_pin) {
     vTaskDelay(pdMS_TO_TICKS(RETRY_MS));
     reset_pin = true;
   }
+#if !CONFIG_M5_PAPERMONO_EPD_1BPP
   drive_restart(&s_drive);
+#endif
 }
 
 static void recover(esp_err_t err) {
@@ -274,6 +382,7 @@ static void recover(esp_err_t err) {
   begin_until_it_works(true);
 }
 
+#if !CONFIG_M5_PAPERMONO_EPD_1BPP
 static void show_chart(uint32_t ms) {
   drive_blank(&s_drive, true, now_ms());
   esp_err_t err = ESP_OK;
@@ -300,6 +409,7 @@ static void show_chart(uint32_t ms) {
   drive_blank(&s_drive, false, now_ms());
   drive_clean(&s_drive);
 }
+#endif
 
 #if CONFIG_M5_PAPERMONO_EPD_LOG
 static int64_t s_slept_us; /* the task had nothing to do */
@@ -311,6 +421,13 @@ static void log_rate(void) {
   if (passed < 5000000 || s_stats.scans == last.scans)
     return;
   const uint32_t scans = s_stats.scans - last.scans;
+#if CONFIG_M5_PAPERMONO_EPD_1BPP
+  ESP_LOGI(TAG, "1bpp: %u scans, %u.%u scans/s, idle %u%%, RAM %u us, %u faults",
+           (unsigned)s_stats.scans, (unsigned)(scans * 1000000ull / (uint64_t)passed),
+           (unsigned)(scans * 10000000ull / (uint64_t)passed % 10u),
+           (unsigned)(s_slept_us * 100 / passed), (unsigned)s_stats.write_us,
+           (unsigned)s_stats.faults);
+#else
   ESP_LOGI(TAG,
            "%u.%u scans/s: %u long, %u short, %u gray; idle %u%%; last: %u bytes in %u us; "
            "%u faults",
@@ -321,6 +438,7 @@ static void log_rate(void) {
            (unsigned)(s_stats.gray_scans - last.gray_scans),
            (unsigned)(s_slept_us * 100 / passed), (unsigned)s_stats.write_bytes,
            (unsigned)s_stats.write_us, (unsigned)s_stats.faults);
+#endif
   last = s_stats;
   logged_at = now;
   s_slept_us = 0;
@@ -342,6 +460,15 @@ static void task(void *arg) {
   for (;;) {
     log_rate();
     const uint32_t chart = atomic_exchange(&s_chart_ms, 0u);
+#if CONFIG_M5_PAPERMONO_EPD_1BPP
+    bool idle;
+    const esp_err_t result = refresh_binary(chart, &idle);
+    if (result != ESP_OK)
+      recover(result);
+    if (!idle)
+      continue;
+    uint32_t wait = UINT32_MAX;
+#else
     if (chart != 0u)
       show_chart(chart);
     drive_scan scan;
@@ -353,11 +480,17 @@ static void task(void *arg) {
       continue;
     }
     uint32_t wait = drive_idle_ms(&s_drive, now_ms());
+#endif
     if (epd_panel_powered()) {
       const uint32_t rested = (uint32_t)((esp_timer_get_time() - s_scanned_at) / 1000);
       const bool wanted = atomic_load(&s_rest_wanted) && wait > DRIVE_STILL_MS;
       if (rested >= KEEP_ALIVE_MS || wanted) {
         const esp_err_t err = epd_panel_power(false);
+#if CONFIG_M5_PAPERMONO_EPD_LOG && CONFIG_M5_PAPERMONO_EPD_1BPP
+        if (err == ESP_OK)
+          ESP_LOGI(TAG, "analog supply off after %u scans, %u faults", (unsigned)s_stats.scans,
+                   (unsigned)s_stats.faults);
+#endif
         if (err != ESP_OK)
           recover(err);
         continue;
@@ -374,12 +507,24 @@ static void task(void *arg) {
 esp_err_t m5_papermono_epd_start(void) {
   if (s_task != NULL)
     return ESP_ERR_INVALID_STATE;
+#if CONFIG_M5_PAPERMONO_EPD_1BPP
+  s_diff = heap_caps_aligned_calloc(64, 1, sizeof(*s_diff), MALLOC_CAP_SPIRAM);
+  if (s_diff == NULL)
+    return ESP_ERR_NO_MEM;
+  s_submit = xSemaphoreCreateMutex();
+  if (s_submit == NULL) {
+    heap_caps_free(s_diff);
+    return ESP_ERR_NO_MEM;
+  }
+  ESP_LOGI(TAG, "1bpp old=0x26 new=0x24 VCOM=0x30 rate=F drive=%u rest=1", DIFF_FRAMES);
+#else
   /* 915 KB. The task and the application read and write it with the CPU. */
   drive_block *const blocks = heap_caps_aligned_calloc(
       64, DRIVE_ROWS * DRIVE_COLUMNS, sizeof(drive_block), MALLOC_CAP_SPIRAM);
   if (blocks == NULL)
     return ESP_ERR_NO_MEM;
   drive_init(&s_drive, blocks);
+#endif
   s_scanned_at = esp_timer_get_time();
   const esp_err_t err = epd_panel_open();
   if (err != ESP_OK)

@@ -1,5 +1,13 @@
 menu "M5Stack PaperMono"
 
+config M5_PAPERMONO_EPD_1BPP
+    bool "Use 1 bpp old/new image updates"
+    default n
+    help
+        Drive changed pixels for 20 frames at rate F and rest for one.
+        Areas use fixed dot patterns. Unchanged pixels stay at VSS.
+        Disable to use short pulses and develop grays when still.
+
 config M5_PAPERMONO_EPD_LOG
     bool "Log the panel's scan rate"
     default n

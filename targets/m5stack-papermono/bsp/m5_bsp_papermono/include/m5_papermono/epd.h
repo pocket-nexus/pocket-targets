@@ -5,8 +5,9 @@
  */
 /*
  * The 480 x 800 e-paper panel. A task on core 0 drives the panel towards the
- * content the application writes, a few 5 ms frames at a time, and changes
- * direction when the content does. Grays develop when a block is still.
+ * content the application writes. By default grays develop when a block is
+ * still. CONFIG_M5_PAPERMONO_EPD_1BPP uses the black mask for every frame
+ * and drives changes between pairs of committed images.
  */
 #pragma once
 
@@ -20,21 +21,19 @@
 extern "C" {
 #endif
 
-/* Called by m5_papermono_init. Clears the panel in the background (1.6 s). */
+/* Called by m5_papermono_init. Clears the panel in the background. */
 esp_err_t m5_papermono_epd_start(void);
 
-/* Set a block. From one task; the panel's task takes it when it scans next. */
+/* Write blocks and commit them from a single task. */
 void m5_papermono_epd_write(unsigned row, unsigned column, const m5_papermono_epd_block *content);
-/* After the last block of a frame: wakes the panel's task when it sleeps. */
+/* Call after the last block. In 1 bpp mode this publishes a complete frame. */
 void m5_papermono_epd_commit(void);
 
-/* Clean the whole screen of ghosting: to black, six quick turns to white and
- * black, to white and back, about 3 s. New content waits for the turns, 1.2 s.
- * Blocks that have changed often are cleaned without this when they are still,
- * and without the turns. */
+/* Clear the screen and restore the latest image. Only grayscale mode also
+ * cleans frequently changed blocks automatically when they are still. */
 void m5_papermono_epd_clean(void);
 
-/* Show the measuring chart of README.md for `ms`, or until the next clean. */
+/* Show gray patches or 1 bpp dot densities for `ms`, or until the next clean. */
 void m5_papermono_epd_chart(uint32_t ms);
 
 /* Wait until the panel shows what was written, grays included, and switch its

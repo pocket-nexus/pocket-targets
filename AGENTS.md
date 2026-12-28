@@ -240,6 +240,7 @@ build is expected.
 | SF32LB57 e-paper: scrolled content, code that runs from PSRAM | `targets/sifli-sf32lb57-epd-gyd7n6/host/epd_page.c`, `psram_code.lds`; scenarios in `tests/sifli-epd-page.c` |
 | SF32LB57 e-paper: image rows drawn by EPIC, its registers | `targets/sifli-sf32lb57-epd-gyd7n6/host/epd_blit.c`, `epd_blit_port.h` |
 | PaperMono e-paper: what each scan drives, charge, grays, cleaning | `targets/m5stack-papermono/bsp/m5_bsp_papermono/src/epd_drive.c` |
+| PaperMono e-paper: 1 bpp differential LUT and frame handoff | `targets/m5stack-papermono/bsp/m5_bsp_papermono/src/epd_diff.c`, `tests/papermono-diff.c` |
 | PaperMono e-paper: SSD1677 registers and scans; the panel's task | `epd_panel.c`, `epd.c` beside it |
 | PaperMono e-paper: tones and dot patterns | `targets/m5stack-papermono/host/m5_target_papermono/src/tone.c`; rules in `tests/papermono-tone.c` |
 | ArtInChip Luban-Lite staging, SCons, upgcmd | `kits/aic/adapter.ts`, `flash.ts` |

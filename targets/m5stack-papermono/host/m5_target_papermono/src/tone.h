@@ -19,3 +19,5 @@ void tone_init(bool four);
  * gray, then its class. Both are aligned to four bytes. The block's position on
  * the screen is a multiple of 32 pixels in both directions. */
 void tone_block(const uint8_t *pixels, size_t stride, m5_papermono_epd_block *out);
+/* Same black bits, without generating any gray planes. */
+void tone_binary(const uint8_t *pixels, size_t stride, m5_papermono_epd_block *out);

@@ -2,6 +2,7 @@ menu "M5Stack PaperMono display"
 
     config M5_TARGET_PAPERMONO_FOUR_TONES
         bool "Show areas in 4 tones instead of 16"
+        depends on !M5_PAPERMONO_EPD_1BPP
         default n
         help
             A still picture in white, two grays and black develops in one scan of

@@ -20,6 +20,7 @@ const cc = Bun.which("cc") ?? Bun.which("clang") ?? Bun.which("gcc");
 // The C programs assert; a failed check exits non-zero and prints the condition.
 describe.skipIf(!cc)("PaperMono C code on the host", () => {
   const dir = mkdtempSync(join(tmpdir(), "pocket-targets-papermono-"));
+  const diff = join(dir, "diff");
   const tone = join(dir, "tone");
 
   const compile = (args: string[], out: string) => {
@@ -38,11 +39,23 @@ describe.skipIf(!cc)("PaperMono C code on the host", () => {
       ["-I", join(host, "src"), join(host, "src/tone.c"), join(import.meta.dir, "papermono-tone.c")],
       tone,
     );
+    compile(
+      [
+        "-I", join(bsp, "src"), "-I", join(host, "src"),
+        join(bsp, "src/epd_diff.c"), join(host, "src/tone.c"), join(import.meta.dir, "papermono-diff.c"),
+      ],
+      diff,
+    );
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
   test("tone mapping has the ink of every gray, and one bit while it moves", () => {
     const run = Bun.spawnSync([tone], { stdout: "pipe", stderr: "pipe" });
+    expect(run.exitCode, run.stdout.toString() + run.stderr.toString()).toBe(0);
+  });
+
+  test("1bpp updates pair the last completed scan with the latest committed image", () => {
+    const run = Bun.spawnSync([diff], { stdout: "pipe", stderr: "pipe" });
     expect(run.exitCode, run.stdout.toString() + run.stderr.toString()).toBe(0);
   });
 });

@@ -14,13 +14,11 @@ export const epaper = defineDriverInterface({
   },
   methods: {
     /**
-     * Take ghosting off the whole screen: black, six quick turns, white and the content again,
-     * about 3 s.
-     * Blocks that have changed often are cleaned without it, and without the turns, once they
-     * have been still for 5 s.
+     * Clear the whole screen and restore the latest image. In grayscale mode this takes
+     * about 3 s. Only grayscale mode also cleans frequently changed blocks automatically.
      */
     clean: [],
-    /** Show the chart for measuring the grays (BSP README) for `ms`, or until the next `clean`. */
+    /** Show gray patches or 1 bpp dot densities for `ms`, or until the next `clean`. */
     chart: ["ms:i32"],
   },
 });
