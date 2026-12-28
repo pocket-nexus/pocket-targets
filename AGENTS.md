@@ -238,7 +238,7 @@ build is expected.
 | SF32LB57 e-paper: streaming core, scan, waveforms, PMIC | `targets/sifli-sf32lb57-epd-gyd7n6/peripherals/epd_e0470a03/`; scenarios in `tests/sifli-epd-stream.c` |
 | SF32LB57 e-paper: what a pixel shows while it changes, moving shapes, convergence and refresh policy | `targets/sifli-sf32lb57-epd-gyd7n6/host/epd_tone.c`, `epd_hold.c`, `epd_display.c`; rules in `tests/sifli-epd-tone.c`, `sifli-epd-hold.c` |
 | SF32LB57 e-paper: scrolled content, code that runs from PSRAM | `targets/sifli-sf32lb57-epd-gyd7n6/host/epd_page.c`, `psram_code.lds`; scenarios in `tests/sifli-epd-page.c` |
-| SF32LB57 e-paper: image rows drawn by EPIC, its registers | `targets/sifli-sf32lb57-epd-gyd7n6/host/epd_blit.c`, `epd_blit_port.h`; scenarios in `tests/sifli-epd-blit.c` |
+| SF32LB57 e-paper: image rows drawn by EPIC, its registers | `targets/sifli-sf32lb57-epd-gyd7n6/host/epd_blit.c`, `epd_blit_port.h` |
 | PaperMono e-paper: what each scan drives, charge, grays, cleaning | `targets/m5stack-papermono/bsp/m5_bsp_papermono/src/epd_drive.c`; model of the controller in `tests/papermono-drive.c` |
 | PaperMono e-paper: SSD1677 registers and scans; the panel's task | `epd_panel.c`, `epd.c` beside it |
 | PaperMono e-paper: tones and dot patterns | `targets/m5stack-papermono/host/m5_target_papermono/src/tone.c`; rules in `tests/papermono-tone.c` |

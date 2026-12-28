@@ -1,7 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* The engine as epd_blit.c uses it. The host tests define EPD_BLIT_TEST and
- * implement the same functions with a model of the engine and of the data
- * cache. */
+/* The engine as epd_blit.c uses it. */
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
@@ -21,30 +19,14 @@ typedef struct {
 #define EPD_BLIT_SIDE 504u
 #define EPD_BLIT_STRIDE 0x7fffu
 
-#ifdef EPD_BLIT_TEST
-
-/* Turn the engine on. False: it has lost its palette. */
-bool epd_blit_port_open(void);
-void epd_blit_port_close(void);
-/* The palette, 256 colors of 0xAARRGGBB. The SF32LB57 holds one. */
-void epd_blit_port_table(const uint32_t *colors);
-/* False: the run did not end, and the engine has lost its palette. */
-bool epd_blit_port_run(const epd_blit_job *job);
-/* Make bytes the CPU wrote visible to the engine. */
-void epd_blit_port_clean(const uint8_t *data, size_t size);
-/* Can the engine write to the address without the CPU reading old bytes? */
-bool epd_blit_port_direct(const uint8_t *data);
-uint32_t epd_blit_port_cycles(void);
-
-#else
-
 #include "bf0_hal.h"
 #include "board.h"
 #include "register.h"
 
-/* The engine is this file's alone: the board has no other user of it, and its
- * interrupt stays off. A set EOF_IRQ_MASK lets the end of a run set the flag
- * that is polled, and tells that the engine has not been reset since. */
+/* Turn the engine on. False: it has lost its palette. The engine is this file's
+ * alone: the board has no other user of it, and its interrupt stays off. A set
+ * EOF_IRQ_MASK lets the end of a run set the flag that is polled, and tells
+ * that the engine has not been reset since. */
 static inline bool epd_blit_port_open(void) {
   HAL_RCC_EnableModule(RCC_MOD_EPIC);
   if ((hwp_epic->SETTING & EPIC_SETTING_EOF_IRQ_MASK) != 0u)
@@ -56,6 +38,7 @@ static inline bool epd_blit_port_open(void) {
 
 static inline void epd_blit_port_close(void) { HAL_RCC_DisableModule(RCC_MOD_EPIC); }
 
+/* The palette, 256 colors of 0xAARRGGBB. The SF32LB57 holds one. */
 static inline void epd_blit_port_table(const uint32_t *colors) {
   volatile uint32_t *const to = (volatile uint32_t *)((uint32_t)hwp_epic + 0x400u);
   for (unsigned i = 0; i < 256u; ++i)
@@ -64,6 +47,7 @@ static inline void epd_blit_port_table(const uint32_t *colors) {
 
 static inline uint32_t epd_blit_port_cycles(void) { return HAL_DBG_DWT_GetCycles(); }
 
+/* False: the run did not end, and the engine has lost its palette. */
 static inline bool epd_blit_port_run(const epd_blit_job *job) {
   EPIC_TypeDef *const epic = hwp_epic;
   const uint32_t corner = (job->width - 1u) << EPIC_CANVAS_BR_POS_X1_Pos |
@@ -121,11 +105,11 @@ static inline bool epd_blit_port_run(const epd_blit_job *job) {
   return true;
 }
 
+/* Make bytes the CPU wrote visible to the engine. */
 static inline void epd_blit_port_clean(const uint8_t *data, size_t size) {
   mpu_dcache_clean((void *)data, (uint32_t)size);
 }
 
-/* The data cache holds PSRAM and nothing below it. */
+/* Can the engine write to the address without the CPU reading old bytes? The
+ * data cache holds PSRAM and nothing below it. */
 static inline bool epd_blit_port_direct(const uint8_t *data) { return !IS_DCACHED_RAM(data); }
-
-#endif
