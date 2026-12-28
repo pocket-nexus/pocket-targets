@@ -13,7 +13,7 @@
   "panel": {
     "primary": [684, 1216]
   },
-  "capabilities": ["input.buttons", "input.touch", "text.glyphs.baked"],
+  "capabilities": ["display.grayscale", "input.buttons", "input.touch", "text.glyphs.baked"],
   "input": {
     "touchContacts": 1,
     "coordinateBits": 10

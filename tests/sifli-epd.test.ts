@@ -132,6 +132,7 @@ describe("SF32LB57 e-paper target", () => {
 
   test("its logical viewport at its raster density is the panel", () => {
     const host = JSON.parse(readFileSync(join(board, "pocket.host.json"), "utf8"));
+    expect(host.capabilities).toContain("display.grayscale");
     const [width, height] = host.display.logicalViewports[0];
     const density = host.display.rasterDensity;
     expect([width * density, height * density]).toEqual(host.panel.primary);

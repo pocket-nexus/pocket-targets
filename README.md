@@ -324,7 +324,7 @@ export default defineHostConfig({
 | `projConf` | `CONFIG_…` lines merged last into `proj.conf` |
 | `host` | Another `pocket.host.json` |
 | `linkerOrderFile` | Linker section ordering file (`-Wl,--section-ordering-file=`) |
-| `nativeTextures` | `false` leaves out the table of images in EPIC's formats: less flash, and the CPU draws every image EPIC cannot read from the bundle. Default: `true`, and `false` on the e-paper board, which draws in software |
+| `nativeTextures` | `false` leaves out the table of images in EPIC's formats: less flash, and the CPU draws every image EPIC cannot read from the bundle. Default: `true`, and `false` on the e-paper board, which uses the software renderer and declares `display.grayscale` for grayscale texture baking |
 
 | Kindle `compose()` option | Effect |
 | --- | --- |

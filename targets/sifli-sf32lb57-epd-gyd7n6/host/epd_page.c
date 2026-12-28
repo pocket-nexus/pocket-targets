@@ -171,3 +171,86 @@ void epd_page_move(const epd_page_rect *to, int dx, int dy, uint32_t changed[EPD
     }
   }
 }
+
+static unsigned area(const epd_page_box *b) { return (b->end - b->top) * (b->right - b->left); }
+
+static epd_page_box join(const epd_page_box *a, const epd_page_box *b) {
+  return (epd_page_box){.top = a->top < b->top ? a->top : b->top,
+                        .end = a->end > b->end ? a->end : b->end,
+                        .left = a->left < b->left ? a->left : b->left,
+                        .right = a->right > b->right ? a->right : b->right};
+}
+
+/* Cover `blocks` with at most `capacity` boxes. */
+unsigned epd_page_cover(const uint32_t blocks[EPD_PAGE_STRIPS], epd_page_box *boxes,
+                        unsigned capacity) {
+  if (capacity == 0u)
+    return 0;
+  static epd_page_box runs[EPD_PAGE_STRIPS];
+  unsigned count = 0;
+  for (unsigned row = 0; row < EPD_PAGE_STRIPS; ++row) {
+    if (blocks[row] == 0u)
+      continue;
+    const epd_page_box next = {.top = row,
+                               .end = row + 1u,
+                               .left = (unsigned)__builtin_ctz(blocks[row]),
+                               .right = 32u - (unsigned)__builtin_clz(blocks[row])};
+    epd_page_box *const last = count > 0u ? &runs[count - 1u] : NULL;
+    if (last != NULL && last->end == row && last->left == next.left && last->right == next.right)
+      last->end = row + 1u;
+    else
+      runs[count++] = next;
+  }
+  while (count > capacity) {
+    unsigned best = 0, least = UINT32_MAX;
+    for (unsigned i = 0; i + 1u < count; ++i) {
+      const epd_page_box joined = join(&runs[i], &runs[i + 1u]);
+      const unsigned grown = area(&joined) - area(&runs[i]) - area(&runs[i + 1u]);
+      if (grown < least) {
+        least = grown;
+        best = i;
+      }
+    }
+    runs[best] = join(&runs[best], &runs[best + 1u]);
+    memmove(&runs[best + 1u], &runs[best + 2u], (count - best - 2u) * sizeof(runs[0]));
+    --count;
+  }
+  memcpy(boxes, runs, count * sizeof(runs[0]));
+  /* Each band above covers its leftmost through its rightmost block.
+   * Split at the empty interval that saves the most repainted blocks.
+   * A gap must be empty on every row of the box. Splits never add work
+   * to a dense cover or overlap an earlier rectangle. */
+  while (count < capacity) {
+    unsigned best = 0, saved = 0, end = 0, start = 0;
+    for (unsigned i = 0; i < count; ++i) {
+      const epd_page_box b = boxes[i];
+      uint32_t used = 0;
+      for (unsigned row = b.top; row < b.end; ++row)
+        used |= blocks[row];
+      unsigned column = b.left;
+      while (column < b.right) {
+        if (used & (1u << column)) {
+          ++column;
+          continue;
+        }
+        const unsigned from = column;
+        /* Both edge columns are occupied by construction. */
+        while (column < b.right && !(used & (1u << column)))
+          ++column;
+        const unsigned gain = (column - from) * (b.end - b.top);
+        if (gain > saved) {
+          best = i;
+          end = from;
+          start = column;
+          saved = gain;
+        }
+      }
+    }
+    if (saved == 0u)
+      break;
+    boxes[count] = boxes[best];
+    boxes[count++].left = start;
+    boxes[best].right = end;
+  }
+  return count;
+}

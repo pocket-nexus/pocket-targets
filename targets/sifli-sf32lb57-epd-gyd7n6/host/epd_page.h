@@ -51,3 +51,12 @@ bool epd_page_movable(const epd_page_rect *to, int dx, int dy);
  * rectangles lie on the screen. Adds the blocks that changed to `changed`: bit c
  * of a strip is column c. */
 void epd_page_move(const epd_page_rect *to, int dx, int dy, uint32_t changed[EPD_PAGE_STRIPS]);
+
+typedef struct {
+  unsigned top, end, left, right; /* blocks; end and right are exclusive */
+} epd_page_box;
+
+/* Cover the requested blocks (bit c is column c) with up to capacity
+ * disjoint rectangles. Use spare rectangles to skip empty columns. */
+unsigned epd_page_cover(const uint32_t blocks[EPD_PAGE_STRIPS], epd_page_box *boxes,
+                        unsigned capacity);

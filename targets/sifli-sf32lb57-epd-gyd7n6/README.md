@@ -40,6 +40,17 @@ v2.5.2, `release/v2.5` or `main`. v2.5.0 has neither.
 
 ## From PocketJS pixels to the panel
 
+The host declares **`display.grayscale`**. A compiler with that capability
+bakes opaque textures as one luminance byte per pixel. Transparent images
+keep alpha. The renderer copies a matching row of opaque texels into the
+strip and assigns the area class. On an older checkout with `Gray8Class`,
+the compiler keeps the existing color formats.
+
+When blocks settle, the driver can request up to **four repaint rectangles**.
+It spends spare rectangles on gaps between groups of blocks, largest saved
+area first. Two blocks at opposite ends of a strip then request two blocks
+of repaint work instead of all 22.
+
 A `Gray8Class` pixel is a luminance and the class of the content that set it.
 The class decides what the pixel shows while it changes; the gray is what it
 settles on.

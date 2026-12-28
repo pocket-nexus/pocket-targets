@@ -343,54 +343,6 @@ static int32_t wait(void *context, uint64_t token) {
 
 /* ---- Convergence ------------------------------------------------------------- */
 
-typedef struct {
-  unsigned top, end, left, right; /* blocks; end and right are exclusive */
-} box;
-
-static unsigned area(const box *b) { return (b->end - b->top) * (b->right - b->left); }
-
-static box join(const box *a, const box *b) {
-  return (box){.top = a->top < b->top ? a->top : b->top,
-               .end = a->end > b->end ? a->end : b->end,
-               .left = a->left < b->left ? a->left : b->left,
-               .right = a->right > b->right ? a->right : b->right};
-}
-
-/* Cover `blocks` with at most `capacity` boxes. */
-static unsigned cover(const uint32_t blocks[STRIPS], box *boxes, unsigned capacity) {
-  static box runs[STRIPS];
-  unsigned count = 0;
-  for (unsigned row = 0; row < STRIPS; ++row) {
-    if (blocks[row] == 0u)
-      continue;
-    const box next = {.top = row,
-                      .end = row + 1u,
-                      .left = (unsigned)__builtin_ctz(blocks[row]),
-                      .right = 32u - (unsigned)__builtin_clz(blocks[row])};
-    box *const last = count > 0u ? &runs[count - 1u] : NULL;
-    if (last != NULL && last->end == row && last->left == next.left && last->right == next.right)
-      last->end = row + 1u;
-    else
-      runs[count++] = next;
-  }
-  while (count > capacity) {
-    unsigned best = 0, least = UINT32_MAX;
-    for (unsigned i = 0; i + 1u < count; ++i) {
-      const box joined = join(&runs[i], &runs[i + 1u]);
-      const unsigned grown = area(&joined) - area(&runs[i]) - area(&runs[i + 1u]);
-      if (grown < least) {
-        least = grown;
-        best = i;
-      }
-    }
-    runs[best] = join(&runs[best], &runs[best + 1u]);
-    memmove(&runs[best + 1u], &runs[best + 2u], (count - best - 2u) * sizeof(runs[0]));
-    --count;
-  }
-  memcpy(boxes, runs, count * sizeof(runs[0]));
-  return count;
-}
-
 /* Select the blocks that have come to rest on a rail and are not at their gray. */
 static bool select_still(void) {
   if (converging || epd_panel_status() != EPD_PANEL_READY || !epd_stream_converge_idle())
@@ -427,9 +379,9 @@ static int32_t host_damage(void *context, pocket_rect *out, size_t capacity, siz
     any |= blocks[row] = repaint[row] | (converging ? selected[row] : 0u);
   if (any == 0u)
     return POCKET_STATUS_OK;
-  box boxes[MAX_RECTS];
+  epd_page_box boxes[MAX_RECTS];
   const unsigned boxed =
-      cover(blocks, boxes, capacity < MAX_RECTS ? (unsigned)capacity : MAX_RECTS);
+      epd_page_cover(blocks, boxes, capacity < MAX_RECTS ? (unsigned)capacity : MAX_RECTS);
   for (unsigned i = 0; i < boxed; ++i) {
     const uint32_t right = boxes[i].right * EPD_BLOCK;
     const uint32_t x = boxes[i].left * EPD_BLOCK;

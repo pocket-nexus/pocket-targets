@@ -121,9 +121,50 @@ static void move(int dx, int dy) {
   check(changed);
 }
 
+static void check_cover(void) {
+  enum { ROWS = EPD_PAGE_STRIPS, COLS = EPD_PAGE_COLUMNS };
+  const uint32_t edges = 1u | (1u << (COLS - 1u));
+  uint32_t blocks[ROWS] = {edges, edges};
+  epd_page_box boxes[4];
+  if (epd_page_cover(blocks, boxes, 0) != 0 || epd_page_cover(blocks, boxes, 1) != 1 ||
+      boxes[0].left != 0 || boxes[0].right != COLS)
+    FAIL("one box must span both edges");
+  if (epd_page_cover(blocks, boxes, 4) != 2 ||
+      boxes[0].left != 0 || boxes[0].right != 1 || boxes[0].end != 2 ||
+      boxes[1].left != COLS - 1u || boxes[1].right != COLS || boxes[1].end != 2)
+    FAIL("the gap between the edges must stay untouched");
+  for (unsigned trial = 0; trial < 1024; ++trial) {
+    memset(blocks, 0, sizeof blocks);
+    for (unsigned n = trial % 97; n; --n)
+      blocks[pick(ROWS)] |= 1u << pick(COLS);
+    for (unsigned capacity = 1; capacity <= 4; ++capacity) {
+      uint32_t covered[ROWS] = {0};
+      const unsigned count = epd_page_cover(blocks, boxes, capacity);
+      if (count > capacity)
+        FAIL("too many rectangles");
+      for (unsigned i = 0; i < count; ++i) {
+        const epd_page_box b = boxes[i];
+        if (b.right > COLS || b.left >= b.right || b.end > ROWS || b.top >= b.end)
+          FAIL("invalid bounds");
+        const uint32_t mask = (1u << b.right) - (1u << b.left);
+        for (unsigned row = b.top; row < b.end; ++row) {
+          if (covered[row] & mask)
+            FAIL("overlapping rectangles");
+          covered[row] |= mask;
+        }
+      }
+      for (unsigned row = 0; row < ROWS; ++row)
+        if (blocks[row] & ~covered[row])
+          FAIL("missing blocks");
+    }
+  }
+}
+
 int main(void) {
   epd_tone_init();
   epd_page_init(&page);
+  srand(1);
+  check_cover();
   srand(1);
   for (unsigned round = 0; round < 60u; ++round) {
     paint(round % 2u != 0u);

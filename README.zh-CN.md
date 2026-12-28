@@ -294,7 +294,7 @@ export default defineHostConfig({
 | `projConf` | 最后合并进 `proj.conf` 的 `CONFIG_…` 配置行 |
 | `host` | 改用另一份 `pocket.host.json` |
 | `linkerOrderFile` | 链接段排序文件（`-Wl,--section-ordering-file=`） |
-| `nativeTextures` | 设为 `false` 时不链接 EPIC 格式的图片表：节省 flash，EPIC 无法从 bundle 直接读取的图片改由 CPU 绘制。默认 `true`；墨水屏板用软件绘制，默认 `false` |
+| `nativeTextures` | 设为 `false` 时不链接 EPIC 格式的图片表：节省 flash，EPIC 无法从 bundle 直接读取的图片改由 CPU 绘制。默认 `true`；墨水屏板用软件绘制，默认 `false`，并声明 `display.grayscale` 以预烘焙灰度纹理 |
 
 | Kindle `compose()` 选项 | 作用 |
 | --- | --- |
