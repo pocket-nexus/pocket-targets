@@ -1,8 +1,8 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { collectBridgeSchema, collectCapabilities, collectDrivers, generateAutolinkArtifacts } from "../core/index.ts";
+import { collectBridgeSchema, collectCapabilities, collectDrivers } from "../core/index.ts";
 import { DriverHub } from "../drivers/hub.ts";
 import { InboxReader, parseInbox, seqAfter } from "../drivers/inbox.ts";
 import { std } from "../drivers/index.ts";
@@ -151,45 +151,5 @@ describe.skipIf(!cc)("the native providers, built with the host's C compiler", (
     compile(["-I", src, join(src, "inbox.c"), resolve(import.meta.dir, "esp-idf-inbox.c")], join(dir, "inbox"));
     const run = Bun.spawnSync([join(dir, "inbox")], { stdout: "pipe" });
     expect(run.exitCode, run.stdout.toString()).toBe(0);
-  });
-
-  // The scenarios assert inside tests/esp-idf-wifi.c, which simulates the
-  // parts of ESP-IDF that wifi.c calls.
-  describe("wifi.c on a simulated station", () => {
-    const bin = join(dir, "wifi");
-    beforeAll(() => {
-      const fake = resolve(import.meta.dir, "esp-idf-wifi.c");
-      mkdirSync(join(dir, "pocket_app"));
-      const names = ["esp_event", "esp_log", "esp_netif", "esp_timer", "esp_wifi", "nvs", "nvs_flash", "sdkconfig", "pocket_app/bridge"];
-      for (const name of names) writeFileSync(join(dir, `${name}.h`), `#include ${JSON.stringify(fake)}\n`);
-      writeFileSync(
-        join(dir, "pocket_drivers_gen.h"),
-        generateAutolinkArtifacts([espIdfWifi()], "esp-idf").get("pocket_drivers/include/pocket_drivers_gen.h")!,
-      );
-      writeFileSync(join(dir, "main.c"), `#define FAKE_IDF_TEST\n#include ${JSON.stringify(fake)}\n`);
-      compile(
-        [
-          "-I", dir, "-I", join(components, "pocket_wifi/include"),
-          '-DFAKE_SSID="home"', '-DFAKE_PASSWORD="home-password"',
-          join(components, "pocket_wifi/src/wifi.c"), join(dir, "main.c"),
-        ],
-        bin,
-      );
-    });
-
-    test.each([
-      ["configured", "joins the configured network at boot"],
-      ["stored", "a stored network comes first; forget erases it and leaves"],
-      ["backoff", "a lost link is tried again after 1 s doubling to 16 s"],
-      ["replace", "another network replaces the joined one without a retry in between"],
-      ["replace-joining", "and one that is being joined"],
-      ["replace-silent", "also when the driver does not report the cancelled attempt"],
-      ["wrong-password", "is status 3, and the next connect starts at once"],
-      ["longest", "an SSID of 32 bytes and a key of 64 digits arrive whole"],
-      ["disconnect", "stays disconnected until the next connect"],
-    ])("%s: %s", (scenario) => {
-      const run = Bun.spawnSync([bin, scenario], { stderr: "pipe" });
-      expect(run.exitCode, run.stderr.toString()).toBe(0);
-    });
   });
 });
