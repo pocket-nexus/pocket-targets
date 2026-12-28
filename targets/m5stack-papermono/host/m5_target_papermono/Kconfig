@@ -1,0 +1,12 @@
+menu "M5Stack PaperMono display"
+
+    config M5_TARGET_PAPERMONO_FOUR_TONES
+        bool "Show areas in 4 tones instead of 16"
+        default n
+        help
+            A still picture in white, two grays and black develops in one scan of
+            the panel, one with 16 tones in two. Text and edges have 4 tones
+            either way, and so does an application that uses only the grays
+            0x00, 0x44, 0xbb and 0xff.
+
+endmenu

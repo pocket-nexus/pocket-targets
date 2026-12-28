@@ -11,6 +11,7 @@ import {
 } from "../kits/esp-idf/index.ts";
 import { m5stackAtomS3, m5stackAtomS3Peripherals } from "../targets/m5stack-atoms3/index.ts";
 import { m5stackCoreP4X } from "../targets/m5stack-corep4x/index.ts";
+import { m5stackPaperMono } from "../targets/m5stack-papermono/index.ts";
 import { m5stackStickS3, m5stackStickS3Peripherals } from "../targets/m5stack-sticks3/index.ts";
 import { m5stackStopwatch, m5stackStopwatchHost } from "../targets/m5stack-stopwatch/index.ts";
 import { sugaratRound } from "../targets/sugarat-esp32s3-round/index.ts";
@@ -23,6 +24,7 @@ describe("M5Stack composable board targets", () => {
     m5stackStickS3,
     m5stackCoreP4X,
     m5stackAtomS3,
+    m5stackPaperMono,
     sugaratRound,
   ];
 

@@ -29,6 +29,12 @@ export {
   m5stackStickS3Peripherals,
 } from "./targets/m5stack-sticks3/index.ts";
 export {
+  m5stackPaperMono,
+  m5stackPaperMonoBsp,
+  m5stackPaperMonoDrivers,
+  m5stackPaperMonoHost,
+} from "./targets/m5stack-papermono/index.ts";
+export {
   m5stackCoreP4X,
   m5stackCoreP4XBsp,
   m5stackCoreP4XHost,

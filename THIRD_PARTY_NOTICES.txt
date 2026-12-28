@@ -11,7 +11,7 @@ Licence texts:
   Apache-2.0      LICENSES/Apache-2.0.txt
   BSD-3-Clause    targets/*/bsp/*/licenses/Bosch-BMI270-SensorAPI-BSD-3-Clause.txt
                   (also reproduced in the headers of the Bosch files)
-  BSD-2-Clause    targets/m5stack-stopwatch/bsp/m5_bsp_stopwatch/licenses/LovyanGFX-FreeBSD.txt
+  BSD-2-Clause    targets/*/bsp/*/licenses/LovyanGFX-FreeBSD.txt
   MIT             targets/*/bsp/*/licenses/*-MIT.txt and the file headers
 
 Firmware built from these files contains the BSD-licensed code listed below
@@ -50,6 +50,14 @@ Source: M5Stack M5StopWatch-UserDemo (https://github.com/m5stack/M5StopWatch-Use
     BSD-3-Clause, Bosch Sensortec GmbH
   - bmi270.c/.h: lbuque/BMI270_BMM150_Sensor (MIT) and the BMI270 SensorAPI
     register sequence (BSD-3-Clause)
+
+targets/m5stack-papermono/bsp/m5_bsp_papermono
+----------------------------------------------
+Sources: M5Stack M5GFX (https://github.com/m5stack/M5GFX), MIT
+  - board.c: PM1 and IOE1 registers of M5PM1 and M5IOE1, MIT, M5Stack
+    Technology CO LTD; the power-up order is the one of M5GFX
+  - epd_panel.c: SSD1677 register values of LovyanGFX as shipped in M5GFX,
+    FreeBSD (BSD-2-Clause-Views), lovyan03
 
 targets/m5stack-sticks3/bsp/m5_bsp_sticks3
 ------------------------------------------

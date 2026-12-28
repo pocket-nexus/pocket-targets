@@ -24,6 +24,7 @@ dependency.
 | --- | --- | --- | --- | --- | --- |
 | `@pocketjs/targets/m5stack-tab5` | `m5stackTab5` | `m5stack-tab5` | ESP32-P4 | js, aot | `m5stackTab5Peripherals` |
 | `@pocketjs/targets/m5stack-corep4x` | `m5stackCoreP4X` | `m5stack-corep4x` | ESP32-P4 | js, aot | — |
+| `@pocketjs/targets/m5stack-papermono` | `m5stackPaperMono` | `m5stack-papermono` | ESP32-S3 | js, aot; needs `POCKETJS_ROOT` with `Gray8Class` | — (`m5stackPaperMonoDrivers` in the base target) |
 | `@pocketjs/targets/m5stack-stopwatch` | `m5stackStopwatch` | `m5stack-stopwatch` | ESP32-S3 | js, aot | — |
 | `@pocketjs/targets/m5stack-sticks3` | `m5stackStickS3` | **`m5-sticks3`** | ESP32-S3 | js, aot | `m5stackStickS3Peripherals` |
 | `@pocketjs/targets/m5stack-atoms3` | `m5stackAtomS3` | `m5stack-atoms3` | ESP32-S3 | aot only | `m5stackAtomS3Peripherals` |
@@ -203,7 +204,7 @@ working ESP-IDF layout.
 | `POCKETJS_ROOT=… has no …` | `POCKETJS_ROOT` names a directory without that platform's sources. Point it at a PocketJS checkout, or unset it to use the release download. |
 | `unable to download …` / `… does not match …pocket-release.json` | The source download failed or arrived corrupted; nothing was cached. Retry, set `POCKETJS_RELEASE_BASE_URL` to a mirror, or set `POCKETJS_ROOT`. |
 | `PocketJS <version> has no platforms/…` | The installed framework release predates that platform. Upgrade `@pocketjs/framework`. |
-| `This PocketJS has no Gray8Class render target` | The e-paper board draws in a format newer than PocketJS 0.18.0. Set `POCKETJS_ROOT` to a checkout whose `pocket_drivers.h` defines `POCKET_PIXEL_FORMAT_GRAY8_CLASS`. |
+| `This PocketJS has no Gray8Class render target` | The SF32LB57 e-paper board and the PaperMono draw in a format newer than PocketJS 0.18.0. Set `POCKETJS_ROOT` to a checkout whose `pocket_drivers.h` defines `POCKET_PIXEL_FORMAT_GRAY8_CLASS`. |
 | `pocket_app: unable to locate PocketJS (platforms/esp-idf/pocket_runtime)` | A bare-mode ESP-IDF project without `POCKETJS_ROOT`. Run `pocket-targets-sync` and include its `autolink.cmake` before `components.cmake`, or pass `-DPOCKETJS_ROOT`. |
 | `ESP-IDF not found; set IDF_PATH …` | No `idf.py` on `PATH` and no `export.sh` at `$IDF_PATH` or `~/esp/esp-idf`. |
 | `SiFli SDK not found; set SIFLI_SDK …` | Set `SIFLI_SDK` or source the SDK's `export.sh`. |
@@ -237,6 +238,9 @@ build is expected.
 | SF32LB57 e-paper: streaming core, scan, waveforms, PMIC | `targets/sifli-sf32lb57-epd-gyd7n6/peripherals/epd_e0470a03/`; scenarios in `tests/sifli-epd-stream.c` |
 | SF32LB57 e-paper: what a pixel shows while it changes, moving shapes, convergence and refresh policy | `targets/sifli-sf32lb57-epd-gyd7n6/host/epd_tone.c`, `epd_hold.c`, `epd_display.c`; rules in `tests/sifli-epd-tone.c`, `sifli-epd-hold.c` |
 | SF32LB57 e-paper: scrolled content, code that runs from PSRAM | `targets/sifli-sf32lb57-epd-gyd7n6/host/epd_page.c`, `psram_code.lds`; scenarios in `tests/sifli-epd-page.c` |
+| PaperMono e-paper: what each scan drives, charge, grays, cleaning | `targets/m5stack-papermono/bsp/m5_bsp_papermono/src/epd_drive.c`; model of the controller in `tests/papermono-drive.c` |
+| PaperMono e-paper: SSD1677 registers and scans; the panel's task | `epd_panel.c`, `epd.c` beside it |
+| PaperMono e-paper: tones and dot patterns | `targets/m5stack-papermono/host/m5_target_papermono/src/tone.c`; rules in `tests/papermono-tone.c` |
 | ArtInChip Luban-Lite staging, SCons, upgcmd | `kits/aic/adapter.ts`, `flash.ts` |
 | Kindle Linux E-Ink staging, C runtime, Zig CC + Cargo, SSH deploy | `kits/kindle/adapter.ts`, `flash.ts`, `runtime/` |
 | Kindle refresh policy (what, when, which waveform) | `kits/kindle/runtime/src/eink_planner.{h,c}`; scenarios in `tests/kindle-eink-planner.c` |

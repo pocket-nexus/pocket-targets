@@ -24,6 +24,7 @@
 | [M5Stack CoreP4X (C157)](./targets/m5stack-corep4x/) | ESP32-P4 rev 3 | 2.64" 480×480 MIPI-DSI，双缓冲 | 触摸 | ✅ 默认 | ✅ | ESP-IDF |
 | [M5Stack StopWatch (C152)](./targets/m5stack-stopwatch/) | ESP32-S3 | 1.75" 466×466 圆形 AMOLED，TE 同步 | 触摸 | ✅ 默认 | ✅ | ESP-IDF |
 | [M5Stack StickS3 (K150)](./targets/m5stack-sticks3/) | ESP32-S3 + 8 MB PSRAM | 1.14" 135×240 IPS | 正面与侧面按键（需外设模块） | ✅ 默认 | ✅ | ESP-IDF |
+| [M5Stack PaperMono (C153、C153-Lite)](./targets/m5stack-papermono/) | ESP32-S3R8 | 3.97" 480×800 墨水屏（SSD1677），16 级灰阶，每秒约 47 次扫描，软件渲染 | 触摸、KEY1、KEY2 | ✅ 默认（[需要 PocketJS 源码检出](./targets/m5stack-papermono/README.md#build-and-flash)） | ✅（同左） | ESP-IDF |
 | [Sugarat 圆屏徽章](./targets/sugarat-esp32s3-round/)（SDGOODS ESP32-S3） | ESP32-S3R8 | 1.85" 360×360 圆形 ST77916 QSPI LCD，TE 同步 | 触摸、按键（驱动实例 `key`） | ✅ 默认 | ✅ | ESP-IDF |
 | [M5Stack AtomS3 / AtomS3R](./targets/m5stack-atoms3/) | ESP32-S3，不使用 PSRAM | 0.85" 128×128 IPS | 屏幕按键（需外设模块） | — | ✅ 仅 AOT | ESP-IDF |
 | [SiFli SF32LB57 MosaicoX](./targets/sifli-sf32lb57-mosaicox/) | SF32LB57 | 480×480 AMOLED，EPIC GPU | 触摸、KEY1 | ✅ 仅 JS | — | SiFli SDK（SCons） |
@@ -45,6 +46,7 @@
 | --- | --- | --- | --- | --- | --- |
 | Tab5 | `@pocketjs/targets/m5stack-tab5` | `m5stackTab5` | `m5stack-tab5` | 640×360，密度 2 | `m5stackTab5Peripherals` |
 | CoreP4X | `@pocketjs/targets/m5stack-corep4x` | `m5stackCoreP4X` | `m5stack-corep4x` | 480×480 | — |
+| PaperMono | `@pocketjs/targets/m5stack-papermono` | `m5stackPaperMono` | `m5stack-papermono` | 480×800 | —（基础目标自带驱动：`battery`、`backlight`、`tone`、`power`、`epaper`） |
 | StopWatch | `@pocketjs/targets/m5stack-stopwatch` | `m5stackStopwatch` | `m5stack-stopwatch` | 466×466 | — |
 | StickS3 | `@pocketjs/targets/m5stack-sticks3` | `m5stackStickS3` | `m5-sticks3` | 135×240 | `m5stackStickS3Peripherals` |
 | AtomS3 / AtomS3R | `@pocketjs/targets/m5stack-atoms3` | `m5stackAtomS3` | `m5stack-atoms3` | 128×128 | `m5stackAtomS3Peripherals` |
@@ -521,6 +523,7 @@ Bare 模式下的 ESP-IDF 工程还需要在 `autolink.cmake` 之后、`project(
 | `m5_bsp_tab5` | M5Stack Tab5 | [README](./targets/m5stack-tab5/bsp/m5_bsp_tab5/README.md) |
 | `m5_bsp_corep4x` | M5Stack CoreP4X | [README](./targets/m5stack-corep4x/bsp/m5_bsp_corep4x/README.md) |
 | `m5_bsp_stopwatch` | M5Stack StopWatch | [README](./targets/m5stack-stopwatch/bsp/m5_bsp_stopwatch/README.md) |
+| `m5_bsp_papermono` | M5Stack PaperMono | [README](./targets/m5stack-papermono/bsp/m5_bsp_papermono/README.md) |
 | `m5_bsp_sticks3` | M5Stack StickS3 | [README](./targets/m5stack-sticks3/bsp/m5_bsp_sticks3/README.md) |
 | `m5_bsp_atoms3` | M5Stack AtomS3 / AtomS3R | [README](./targets/m5stack-atoms3/bsp/m5_bsp_atoms3/README.md) |
 | `sugarat_round_bsp` | Sugarat 圆屏徽章（SDGOODS ESP32-S3） | [README](./targets/sugarat-esp32s3-round/bsp/sugarat_round_bsp/README.md) |
@@ -558,6 +561,7 @@ targets/<board>/
   partitions.csv、sdkconfig.defaults / proj.conf
 tools/sync.ts              pocket-targets-sync 命令行
 examples/tab5-hello/       Tab5 最小触摸示例
+examples/papermono-hello/  PaperMono 示例：16 级灰阶、动画、触摸与前光
 examples/sugarat-drivers/  Sugarat 圆屏徽章驱动接口示例（电池、背光、蜂鸣、按键）
 examples/sugarat-gamepad/  两块 Sugarat 徽章作为浏览器游戏手柄（Wi-Fi、对端链路、Bun 中继）
 examples/kindle-ink-studio/ Kindle Paperwhite 5 墨水屏创意工作室示例

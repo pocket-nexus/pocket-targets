@@ -28,6 +28,7 @@ AOT crate.
 | [M5Stack CoreP4X (C157)](./targets/m5stack-corep4x/) | ESP32-P4 rev 3 | 2.64" 480×480 MIPI-DSI, double-buffered | Touch | ✅ default | ✅ | ESP-IDF |
 | [M5Stack StopWatch (C152)](./targets/m5stack-stopwatch/) | ESP32-S3 | 1.75" 466×466 round AMOLED, TE-synced | Touch | ✅ default | ✅ | ESP-IDF |
 | [M5Stack StickS3 (K150)](./targets/m5stack-sticks3/) | ESP32-S3 + 8 MB PSRAM | 1.14" 135×240 IPS | Front and side keys (with peripherals module) | ✅ default | ✅ | ESP-IDF |
+| [M5Stack PaperMono (C153, C153-Lite)](./targets/m5stack-papermono/) | ESP32-S3R8 | 3.97" 480×800 e-paper (SSD1677), 16 tones, about 47 scans a second, software-rendered | Touch, KEY1, KEY2 | ✅ default ([needs a PocketJS checkout](./targets/m5stack-papermono/README.md#build-and-flash)) | ✅ (the same) | ESP-IDF |
 | [Sugarat Round Badge](./targets/sugarat-esp32s3-round/) (SDGOODS ESP32-S3) | ESP32-S3R8 | 1.85" 360×360 round ST77916 QSPI LCD, TE-synced | Touch, key (as driver `key`) | ✅ default | ✅ | ESP-IDF |
 | [M5Stack AtomS3 / AtomS3R](./targets/m5stack-atoms3/) | ESP32-S3, PSRAM unused | 0.85" 128×128 IPS | Screen button (with peripherals module) | — | ✅ only | ESP-IDF |
 | [SiFli SF32LB57 MosaicoX](./targets/sifli-sf32lb57-mosaicox/) | SF32LB57 | 480×480 AMOLED, EPIC GPU | Touch, KEY1 | ✅ only | — | SiFli SDK (SCons) |
@@ -51,6 +52,7 @@ RAM.
 | --- | --- | --- | --- | --- | --- |
 | Tab5 | `@pocketjs/targets/m5stack-tab5` | `m5stackTab5` | `m5stack-tab5` | 640×360, density 2 | `m5stackTab5Peripherals` |
 | CoreP4X | `@pocketjs/targets/m5stack-corep4x` | `m5stackCoreP4X` | `m5stack-corep4x` | 480×480 | — |
+| PaperMono | `@pocketjs/targets/m5stack-papermono` | `m5stackPaperMono` | `m5stack-papermono` | 480×800 | — (drivers in the base target: `battery`, `backlight`, `tone`, `power`, `epaper`) |
 | StopWatch | `@pocketjs/targets/m5stack-stopwatch` | `m5stackStopwatch` | `m5stack-stopwatch` | 466×466 | — |
 | StickS3 | `@pocketjs/targets/m5stack-sticks3` | `m5stackStickS3` | `m5-sticks3` | 135×240 | `m5stackStickS3Peripherals` |
 | AtomS3 / AtomS3R | `@pocketjs/targets/m5stack-atoms3` | `m5stackAtomS3` | `m5stack-atoms3` | 128×128 | `m5stackAtomS3Peripherals` |
@@ -585,6 +587,7 @@ yet.**
 | `m5_bsp_tab5` | M5Stack Tab5 | [README](./targets/m5stack-tab5/bsp/m5_bsp_tab5/README.md) |
 | `m5_bsp_corep4x` | M5Stack CoreP4X | [README](./targets/m5stack-corep4x/bsp/m5_bsp_corep4x/README.md) |
 | `m5_bsp_stopwatch` | M5Stack StopWatch | [README](./targets/m5stack-stopwatch/bsp/m5_bsp_stopwatch/README.md) |
+| `m5_bsp_papermono` | M5Stack PaperMono | [README](./targets/m5stack-papermono/bsp/m5_bsp_papermono/README.md) |
 | `m5_bsp_sticks3` | M5Stack StickS3 | [README](./targets/m5stack-sticks3/bsp/m5_bsp_sticks3/README.md) |
 | `m5_bsp_atoms3` | M5Stack AtomS3 / AtomS3R | [README](./targets/m5stack-atoms3/bsp/m5_bsp_atoms3/README.md) |
 | `sugarat_round_bsp` | Sugarat Round Badge (SDGOODS ESP32-S3) | [README](./targets/sugarat-esp32s3-round/bsp/sugarat_round_bsp/README.md) |
@@ -625,6 +628,7 @@ targets/<board>/
   partitions.csv, sdkconfig.defaults / proj.conf
 tools/sync.ts              pocket-targets-sync CLI
 examples/tab5-hello/       minimal touch app for the Tab5
+examples/papermono-hello/  16 tones, motion, touch and front light for the PaperMono
 examples/sugarat-drivers/  driver-interface app for the Sugarat round badge (battery, backlight, tone, key)
 examples/sugarat-gamepad/  two Sugarat badges as controllers for a browser game (Wi-Fi, peer link, Bun relay)
 examples/kindle-ink-studio/ E-Ink showcase studio for Kindle Paperwhite 5

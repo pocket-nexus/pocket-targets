@@ -1,0 +1,10 @@
+menu "M5Stack PaperMono"
+
+config M5_PAPERMONO_EPD_LOG
+    bool "Log the panel's scan rate"
+    default n
+    help
+        Every 5 s in which the panel was scanned, log the scans per second, the
+        kinds of scans and how long the last change took to compute and send.
+
+endmenu

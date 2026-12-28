@@ -77,6 +77,8 @@
     "./kits/nuvi": "./kits/nuvi/index.ts",
     "./kits/nextui": "./kits/nextui/index.ts",
     "./m5stack-tab5": "./targets/m5stack-tab5/index.ts",
+    "./m5stack-papermono": "./targets/m5stack-papermono/index.ts",
+    "./m5stack-papermono/drivers": "./targets/m5stack-papermono/drivers.ts",
     "./m5stack-stopwatch": "./targets/m5stack-stopwatch/index.ts",
     "./m5stack-sticks3": "./targets/m5stack-sticks3/index.ts",
     "./m5stack-corep4x": "./targets/m5stack-corep4x/index.ts",

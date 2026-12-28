@@ -157,11 +157,16 @@ function(_pocket_app_aot_cargo target name crate profile_dir aot_dir)
         set(triple "xtensa-esp32s3-none-elf")
         set(default_toolchain "esp")
         set(unstable "-Zbuild-std=core,alloc")
+        # The SLP vectorizer of esp-1.97 keeps comparisons in the boolean
+        # registers, and the Xtensa back end loses some of them: PocketJS then
+        # takes two different draw lists for equal and does not repaint.
+        set(rustflags "-Cno-vectorize-slp")
     elseif(IDF_TARGET STREQUAL "esp32p4")
         set(triple "riscv32imafc-unknown-none-elf")
         file(STRINGS "${pins}" channel REGEX "^channel *=")
         string(REGEX REPLACE "^channel *= *\"([^\"]+)\".*$" "\\1" default_toolchain "${channel}")
         set(unstable "")
+        set(rustflags "")
     else()
         message(FATAL_ERROR "pocket_app: AOT mode supports esp32s3 and esp32p4, not ${IDF_TARGET}")
     endif()
@@ -182,7 +187,7 @@ function(_pocket_app_aot_cargo target name crate profile_dir aot_dir)
             "POCKETJS_AOT_DIR=${aot_dir}"
             "POCKETJS_PROFILE_RS=${profile_dir}/pocket_profile.rs"
             "RUST_MIN_STACK=16777216"
-            "RUSTFLAGS=" "CARGO_ENCODED_RUSTFLAGS=" "RUSTC_WRAPPER=" "RUSTC_WORKSPACE_WRAPPER="
+            "RUSTFLAGS=" "CARGO_ENCODED_RUSTFLAGS=${rustflags}" "RUSTC_WRAPPER=" "RUSTC_WORKSPACE_WRAPPER="
             "${POCKET_APP_RUSTUP}" run "${POCKET_APP_AOT_TOOLCHAIN}"
             cargo build ${unstable} --release ${locked_flag} --target "${triple}"
             --manifest-path "${crate}/Cargo.toml"
