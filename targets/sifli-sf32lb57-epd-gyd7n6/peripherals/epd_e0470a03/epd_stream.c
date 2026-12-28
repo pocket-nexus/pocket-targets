@@ -166,7 +166,6 @@ static void open_issue(issue *out, uint32_t delay, bool forced) {
     s.oldest = frame + first_end;
     s.have_oldest = true;
   }
-  epd_port_issued(frame, forced);
   epd_port_unmask(level);
 
   const uint32_t white = EPD_TAG_WHITE + ring(phase + 1u + delay + s.wave.white);
@@ -604,7 +603,6 @@ void epd_stream_converge_run(const uint8_t (*drive)[EPD_CONVERGE_CODES], uint32_
     if (before(s.deadline, s.converge_start + frames))
       s.deadline = s.converge_start + frames;
     s.converge = CONVERGE_RUN;
-    epd_port_batch(s.converge_start);
     ++s.stats.batches;
   } else if (s.converge == CONVERGE_OPEN) {
     s.converge = CONVERGE_IDLE;

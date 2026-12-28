@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /* E-Ink refresh planner: decides which rectangle to refresh, when, and with
- * which waveform. It performs no I/O, starts no thread and reads no clock, so
- * a host test can drive it with a simulated panel.
+ * which waveform. It performs no I/O, starts no thread and reads no clock.
  *
  * Panel behavior it relies on (measured on hwtcon_v2, Kindle Paperwhite 5):
  *   - A PARTIAL update drives the pixels whose gray level changed since the

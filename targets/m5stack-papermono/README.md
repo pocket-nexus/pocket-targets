@@ -143,4 +143,4 @@ panel.chart(60_000);             // the chart for measuring the grays
 | `host/m5_target_papermono/` | `Gray8Class` to the panel's blocks |
 | `modules/m5_papermono_drivers/` | Provider of the drivers |
 | `drivers.ts` | The `epaper` interface |
-| `../../tests/papermono-drive.c`, `papermono-tone.c` | The engine against a model of the SSD1677; the tones |
+| `../../tests/papermono-tone.c` | The tones against their rules |

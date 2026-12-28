@@ -5,12 +5,8 @@
 
 #include "epd_bytes.h"
 
-#ifdef EPD_HOLD_TEST
-#define HOLD_CODE(name) name
-#else
 #include "mem_section.h"
 #define HOLD_CODE(name) L1_RET_CODE_SECT(epd_hold, name)
-#endif
 
 void epd_hold_init(epd_hold_block *blocks, unsigned count) {
   for (unsigned i = 0; i < count; ++i) {

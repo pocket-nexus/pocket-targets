@@ -96,18 +96,8 @@ covers pixels longer. `epd_hold` lets the drive finish:
 - Only the area class is held, and only visits of about 32 ms or more. Text and
   thin lines are too narrow to grow.
 
-A longer wait makes the shape longer and hardly darker: ink is 97% black after
-117 ms. From the drive codes and an ink curve fitted to a photo of the panel
-(`tests/sifli-epd-hold.c`), for a disc of 56 pixels:
-
-| Disc | Length without, with | Color on its way without, with | At the turn without, with |
-| --- | --- | --- | --- |
-| black, 480 px/s | 69, 77 | 0.91, 0.95 | 0.97, 0.99 |
-| black, 240 px/s | 67, 67 | 0.98, 0.98 | 0.99, 1.00 |
-| white, 480 px/s | 33, 57 | 0.55, 0.82 | 0.77, 0.97 |
-
-A fast shape stays a little darker at the turn. Moving more slowly than its size
-per 141 ms removes the difference.
+A shape that moves more slowly than its size per 141 ms covers each pixel for a
+whole drive to black, and no drive is cut off.
 
 ### What a frame can change
 

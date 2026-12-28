@@ -235,15 +235,15 @@ build is expected.
 | ESP-IDF app host C code, Kconfig, `pocket_app()` CMake | `kits/esp-idf/components/pocket_app/` |
 | AOT host crate (Rust) | `kits/esp-idf/rust/pocket_app_aot*/` |
 | SiFli staging, SCons, sftool | `kits/sifli/adapter.ts`, `flash.ts` |
-| SF32LB57 e-paper: streaming core, scan, waveforms, PMIC | `targets/sifli-sf32lb57-epd-gyd7n6/peripherals/epd_e0470a03/`; scenarios in `tests/sifli-epd-stream.c` |
-| SF32LB57 e-paper: what a pixel shows while it changes, moving shapes, convergence and refresh policy | `targets/sifli-sf32lb57-epd-gyd7n6/host/epd_tone.c`, `epd_hold.c`, `epd_display.c`; rules in `tests/sifli-epd-tone.c`, `sifli-epd-hold.c` |
+| SF32LB57 e-paper: streaming core, scan, waveforms, PMIC | `targets/sifli-sf32lb57-epd-gyd7n6/peripherals/epd_e0470a03/` |
+| SF32LB57 e-paper: what a pixel shows while it changes, moving shapes, convergence and refresh policy | `targets/sifli-sf32lb57-epd-gyd7n6/host/epd_tone.c`, `epd_hold.c`, `epd_display.c`; rules of the tones in `tests/sifli-epd-tone.c` |
 | SF32LB57 e-paper: scrolled content, code that runs from PSRAM | `targets/sifli-sf32lb57-epd-gyd7n6/host/epd_page.c`, `psram_code.lds`; scenarios in `tests/sifli-epd-page.c` |
-| PaperMono e-paper: what each scan drives, charge, grays, cleaning | `targets/m5stack-papermono/bsp/m5_bsp_papermono/src/epd_drive.c`; model of the controller in `tests/papermono-drive.c` |
+| PaperMono e-paper: what each scan drives, charge, grays, cleaning | `targets/m5stack-papermono/bsp/m5_bsp_papermono/src/epd_drive.c` |
 | PaperMono e-paper: SSD1677 registers and scans; the panel's task | `epd_panel.c`, `epd.c` beside it |
 | PaperMono e-paper: tones and dot patterns | `targets/m5stack-papermono/host/m5_target_papermono/src/tone.c`; rules in `tests/papermono-tone.c` |
 | ArtInChip Luban-Lite staging, SCons, upgcmd | `kits/aic/adapter.ts`, `flash.ts` |
 | Kindle Linux E-Ink staging, C runtime, Zig CC + Cargo, SSH deploy | `kits/kindle/adapter.ts`, `flash.ts`, `runtime/` |
-| Kindle refresh policy (what, when, which waveform) | `kits/kindle/runtime/src/eink_planner.{h,c}`; scenarios in `tests/kindle-eink-planner.c` |
+| Kindle refresh policy (what, when, which waveform) | `kits/kindle/runtime/src/eink_planner.{h,c}` |
 | PocketBook staging, Rust inkview host, cargo-zigbuild, USB deploy | `kits/pocketbook/adapter.ts`, `flash.ts`, `host/` |
 | Linux KMS staging, GL stub libraries, one-application program, SSH and systemd deploy | `kits/linux/adapter.ts`, `gl-stubs.ts`, `host/`, `flash.ts` |
 | Linux KMS/GLES output, cursor-plane overlay, evdev touch panel (Rust crate) | `kits/linux/rust/pocket_linux_panel/` |
