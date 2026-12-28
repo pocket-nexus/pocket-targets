@@ -1,9 +1,10 @@
 # SiFli SF32LB57 e-paper board (E0470A03)
 
 PocketJS target for the SF32LB57GYD7N6 board with the 4.7 inch E0470A03
-e-paper panel. The panel is scanned at 85 Hz while pixels change: a change
-starts in the next scan frame, also where another change is still running, and
-content that has been still for a second settles on its 16-level gray.
+e-paper panel. The panel scans at 85 Hz while pixels change. New black strokes
+start on the next scan. Text and edges begin erasure as soon as they move.
+Solid areas wait one presentation for confirmation. Content that has been
+still for a second settles on its 16-level gray.
 
 | | |
 | --- | --- |
@@ -91,11 +92,12 @@ settles on.
 | Text darker than its background | black, or white at the lightest gray | its gray |
 | Text lighter than its background | white, or black at the darkest gray | its gray |
 
-1. **A change** goes to black in 12 scan frames (141 ms) or to white in 14
-   (164 ms). A pixel that is asked to turn around starts a full drive to the
-   new color in the next frame. A fade turns each dot of the pattern once.
-2. **Convergence.** A 32×32 block that has not changed for 1 s and is not at
-   its gray is driven there in 46 frames (0.54 s). Writing to it cancels that.
+1. **A change** uses 12 black scans (141 ms) or 14 white scans (164 ms).
+   Erasing black adds two black scans before the white drive.
+   A fade turns each dot of the pattern once.
+2. **Convergence.** Touching 32×32 blocks waiting for gray settle together
+   when all have been still for 1 s. The waveform takes 46 scans (0.54 s).
+   A new gray starts the wait even if its initial dots match the old color.
 3. **Full refresh.** After 12 screens of changed pixels, once the screen has
    been still for 5 s, the vendor's GC16 waveform redraws every pixel in 48
    frames (0.56 s) and clears ghosting. `epd_display_refresh()` asks for one.
@@ -111,22 +113,30 @@ not slow down.
 
 ### Motion
 
-Ink takes 12 scan frames (141 ms) to black and 14 (164 ms) to white, after a
-pre-pulse of 2. A 56-pixel shape at 480 px/s covers a pixel for 117 ms, so its
-drive is cut off: the shape is lighter on its way than where it turns around and
-covers pixels longer. `epd_hold` lets the drive finish:
+The host collects repainted blocks and retained moves until the last strip.
+It remembers which physical pixels were black area color in the previous
+drawing. This mask stays in place when the page scrolls. The retained page
+always contains the latest drawing, so a scroll copies only the original strokes.
 
-- **A pixel changes at once when a shape reaches it. When the shape leaves
-  before the drive ends, the pixel goes back once the drive is about to end:** at
-  most one frame later from black and three from white, at 60 Hz.
-- The driver finds the shapes itself. A pixel's home is the color it showed for
-  the last 0.64 s; a shorter time on the other color is a visit. A change that
-  stays is never late.
-- Only the area class is held, and only visits of about 32 ms or more. Text and
-  thin lines are too narrow to grow.
-
-A shape that moves more slowly than its size per 141 ms covers each pixel for a
-whole drive to black, and no drive is cut off.
+- A new black pixel starts on the next scan. Where strokes overlap, the
+  existing drive keeps its original end time.
+- With lighter scrolling text enabled, a new stroke in the moving rectangle
+  normally holds on the second scan. If it stays in place, it gets all 12 black
+  pulses in 13 scans (about 153 ms). This also applies to the newly exposed
+  strip. No extra erase or redraw is needed when scrolling stops.
+- A departing glyph or edge begins its erase waveform in the same update.
+  The previous pixel class matters because both text and shapes can leave
+  white paper behind. Erasing black starts with two black scans followed by
+  14 white scans, whether the black drive had finished or was still running.
+- A departing black area stays on its current drive for one more presentation.
+  If it returns to black, the pending erasure is cancelled.
+- Even a presentation without damage confirms outstanding erasures. A full
+  refresh drains them before taking the snapshot. Gray pixels follow their
+  own waveforms.
+- A solid shape can leave a trail of one extra presented frame. At 60 updates
+  per second the wait is about 17 ms. At 20 it is about 50 ms.
+- An idle panel starts scanning after the last block is written. A running
+  scan continues, so a large update can still span several scans.
 
 ### What a frame can change
 
@@ -142,11 +152,12 @@ that of the rectangles around its changes:
 - Create nodes at the start and show them with their opacity. Creating 627
   nodes stopped the frames for 2 s, with the engines still running from flash.
 - White blocks that were white before cost little: they are not converted again.
-- Content that only moves is not drawn again. The list of `examples/epaper-mv`
-  is redrawn every 50 to 60 ms on average while a finger drags it, 17 to 20
-  times a second; the longest time between two redraws in a drag was 60 to
-  190 ms. Drawing all of it took 110 to 140 ms. JavaScript takes about 11 ms of
-  each redraw.
+- Content that only moves is not drawn again. In two on-board replays of a
+  4.1 s drag with reversals and lighter text in `examples/epaper-mv`, 223 of
+  242 intervals between the starts of writes were 30–35 ms. The mean was
+  33.38 ms and the longest interval was 39.19 ms. The replay supplied coordinates
+  to the input poll and measured CPU cycles before the first block of each changed frame.
+  These timings exclude touch sensing and the time for ink to change.
 
 ### Content that moves
 
@@ -169,7 +180,7 @@ shift of words, and the panel gets the pixels that differ.
 | --- | --- | --- |
 | Code of QuickJS and of the PocketJS engine | PSRAM, copied from flash at start (`host/psram_code.lds`) | 2.4 MB |
 | Application package, when it has 4 MB or less | PSRAM, copied from flash at start | 4 MB reserved |
-| Panel state, page and the home colors of `epd_hold` | PSRAM | 2.4 MB |
+| Panel state, retained page, previous black area mask and gray levels | PSRAM | 2.0 MB |
 
 PSRAM fills a cache line in about 50 cycles and flash in about 190. With the
 code in flash, a drag of the list took 82 ms per redraw instead of 70.
@@ -192,6 +203,14 @@ of I2C1, which it shares with the TPS65185; pin 53 enables it. The driver sets
 20 mA full scale for each string, a 10 µH boost inductor and 11-bit brightness
 over I2C on a gamma 2.2 curve of which 100% is half the range. With both strings
 each gets 54%. A brightness change is two register writes.
+
+`setScrollInterval(33)` spaces the starts of retained vertical writes by at
+least 33 ticks on this board. The first move is immediate. The host waits after
+drawing, before it writes the first block. A late write starts a new interval.
+`setScrollInterval(33, { lightText: true })` also lightens new text and edges
+in the scrolling region. Area colors keep their usual timing.
+`setScrollInterval(0)` resets both options. The app in `examples/epaper-mv`
+enables them only while the list is open.
 
 `refreshPanel()` asks for a full refresh. `milliseconds()` is the time since
 power-on: after a stall of more than 0.5 s the host drops the frames it is late
@@ -232,7 +251,7 @@ A module that lists `sifliSf32lb57EpdGyd7n6Host` in `depends` can include
 | `peripherals/aw99703/` | Frontlight driver, changed from `bsp_frontlight.c` of [SiFli-EPD-Platform](https://github.com/OpenSiFli/SiFli-EPD-Platform) at 9ecfa95c, Apache-2.0 |
 | `boards/sf32lb57-epd-gyd7n6/` | SDK board package: pins, power, clocks, partitions |
 | `host/epd_tone.{h,c}` | `Gray8Class` to black/white and 16 grays |
-| `host/epd_hold.{h,c}` | Lets the ink settle behind moving shapes |
+| `peripherals/epd_e0470a03/epd_transition.h` | Timing of black and white drives during motion |
 | `host/epd_page.{h,c}` | What the application drew, for content that moves |
 | `host/epd_bytes.h` | Four pixels at a time with the Cortex-M33 DSP instructions |
 | `host/epd_blit.{h,c}`, `host/epd_blit_port.h` | Rows of images through EPIC, and the registers it takes |
@@ -248,10 +267,9 @@ A module that lists `sifliSf32lb57EpdGyd7n6Host` in `depends` can include
 
 - Not supported: the three keys on the ADC, microphone, Wi-Fi, SD card and battery
   readings. Their supplies stay off.
-- A pixel that blinks faster than 0.64 s has no settled home color, and
-  `epd_hold` treats it by the last one it had. Where text stood before, its
-  strokes may stay up to three frames longer than the pixels around them. Keep
-  a blinking area on for 12 frames or more.
+- A 56-pixel shape moving at 480 px/s covers each pixel on its center line
+  for 117 ms. The ink can reverse before it reaches full contrast, so the
+  shape may look lighter in motion. Ink takes time to clear after it moves.
 - The SDK's LCD device and EPIC driver stay off: the panel driver owns LCDC1
   and its interrupt, and `host/epd_blit_port.h` writes EPIC's registers and
   polls its end flag with the interrupt off.
@@ -272,6 +290,6 @@ thread that runs the application:
 
 | Line | Fields |
 | --- | --- |
-| `frames=` | frames advanced and `drawn`; `advance` (application and layout), `present` and its parts `draw` (renderer), `tone` (`epd_tone`), `write` (streaming core) and `move`; `after` (convergence and held pixels) |
+| `frames=` | frames advanced and `drawn`, `advance` (application and layout), `present` including `draw` (renderer), `tone` and `move`, then `write` (streaming core) and `after` (convergence and refresh) |
 | `blocks=` | blocks converted and `moved`, `strips`; `retire` of the scan thread, its longest pass and the longest frame interrupt; `overflows` of the frame interrupt |
 | `blit=` | the part of `draw` spent in EPIC; runs `drawn` and `declined`, `jobs`, `pixels`, palettes written (`tables`), textures written out of the data cache (`cleans`), `faults` |

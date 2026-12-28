@@ -25,6 +25,13 @@ with each push there, and by more with the first ones on the panel. The full
 refreshes at the start are the panel's own; the left half at bar 28 is drawn like
 one, in as many frames.
 
+The list requests at least 33 ms between vertical scroll writes and lighter
+moving text. A new stroke gets a black pulse, a scan at rest and then the
+remaining black pulses if it stays in place. Overlapping strokes keep their
+drive. The last position reaches full black without a redraw. Gesture handling
+and inertia keep running at the application's 60 Hz cadence. Closing the list
+resets both options for the film.
+
 `score.ts` has the times, `app.tsx` the shots, `list.tsx` the list, `grains.ts`
 the places of the ink in the section, `soundtrack/` the music, played by recorded
 instruments. `fonts/` has only the characters in use, a file for each size of

@@ -5,6 +5,7 @@ interface Controls {
   frontlight(percent: number, tone: number): boolean;
   refresh(): void;
   milliseconds(): number;
+  scrollInterval?(ms: number, lightText: boolean): void;
 }
 
 const controls = (): Controls | undefined => (globalThis as { epaper?: Controls }).epaper;
@@ -23,6 +24,11 @@ export function setFrontlight(percent: number, tone: FrontlightTone = "mixed"): 
 /** Drive every pixel through the panel's full waveform, about 0.6 s: clears ghosting. */
 export function refreshPanel(): void {
   controls()?.refresh();
+}
+
+/** Space retained vertical moves and optionally ease new strokes into black. */
+export function setScrollInterval(ms: number, { lightText = false } = {}): void {
+  controls()?.scrollInterval?.(Math.min(1000, Math.max(0, Math.round(ms))), lightText);
 }
 
 /**

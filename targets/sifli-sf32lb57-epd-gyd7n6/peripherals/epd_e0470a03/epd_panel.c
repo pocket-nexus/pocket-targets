@@ -25,9 +25,9 @@
 #define FRAME_TIMEOUT_MS 100
 #define FAILED_FRAMES_MAX 20u
 #define RETRY_MS 1000
-/* Blocks one frame may retire, about 4 ms of work. A full screen takes 27 of
- * the 81 frames the ring leaves. */
-#define RETIRE_BLOCKS 32u
+/* Spread retirement across scans to avoid long interruptions of drawing.
+ * The 27-scan grace period plus 42 passes for 836 blocks fits in 81 scans. */
+#define RETIRE_BLOCKS 20u
 
 extern void BSP_EPD_BusIdle(void);
 

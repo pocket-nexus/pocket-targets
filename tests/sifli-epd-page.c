@@ -121,6 +121,28 @@ static void move(int dx, int dy) {
   check(changed);
 }
 
+static void check_still(void) {
+  /* A picture drawn over several frames, a diagonal trail to the strip below
+   * it and a separate label. Only the last block of the trail is moving. */
+  uint32_t wants[EPD_PAGE_STRIPS] = {0}, ready[EPD_PAGE_STRIPS];
+  const uint32_t label = 1u << (EPD_PAGE_COLUMNS - 1u);
+  wants[0] = 0xffu | label;
+  wants[1] = 0x100u;
+  wants[2] = 0x700u;
+  memcpy(ready, wants, sizeof(ready));
+  ready[2] &= ~0x400u;
+  if (!epd_page_still(wants, ready) || ready[0] != label || ready[1] || ready[2])
+    FAIL("a moving trail must defer its whole picture but leave the label alone");
+  wants[0] &= ~label;
+  memcpy(ready, wants, sizeof(ready));
+  ready[0] &= ~1u;
+  if (epd_page_still(wants, ready))
+    FAIL("a moving picture must defer its trail");
+  memcpy(ready, wants, sizeof(ready));
+  if (!epd_page_still(wants, ready) || memcmp(ready, wants, sizeof(ready)))
+    FAIL("the whole picture should converge once still");
+}
+
 static void check_cover(void) {
   enum { ROWS = EPD_PAGE_STRIPS, COLS = EPD_PAGE_COLUMNS };
   const uint32_t edges = 1u | (1u << (COLS - 1u));
@@ -163,6 +185,7 @@ static void check_cover(void) {
 int main(void) {
   epd_tone_init();
   epd_page_init(&page);
+  check_still();
   srand(1);
   check_cover();
   srand(1);

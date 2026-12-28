@@ -116,9 +116,10 @@ static void profile_frame(uint32_t advance, uint32_t present, uint32_t after, bo
   const uint32_t write = display.write_cycles - profile.display.write_cycles;
   const uint32_t move = display.move_cycles - profile.display.move_cycles;
   const uint32_t blocks = display.blocks - profile.display.blocks;
-  /* Blocks that moved are also sent after the present. */
-  const uint32_t converted = tone + write + move;
+  /* The page goes to the streaming core after all strips have been drawn. */
+  const uint32_t converted = tone + move;
   const uint32_t draw = profile.present > converted ? profile.present - converted : 0u;
+  const uint32_t remaining = profile.after > write ? profile.after - write : 0u;
   if (blocks != 0u || display.moved != profile.display.moved) {
     /* The console holds 127 characters of a line. */
     rt_kprintf("[epd] frames=%u drawn=%u advance=%u present=%u draw=%u tone=%u write=%u move=%u "
@@ -127,7 +128,7 @@ static void profile_frame(uint32_t advance, uint32_t present, uint32_t after, bo
                (unsigned)(profile.advance / per_us), (unsigned)(profile.present / per_us),
                (unsigned)(draw / per_us),
                (unsigned)(tone / per_us), (unsigned)(write / per_us), (unsigned)(move / per_us),
-               (unsigned)(profile.after / per_us));
+               (unsigned)(remaining / per_us));
     rt_kprintf("[epd] blocks=%u moved=%u strips=%u retire=%u retire_max=%u isr_max=%u "
                "overflows=%u\n",
                (unsigned)blocks, (unsigned)(display.moved - profile.display.moved),

@@ -49,7 +49,8 @@ unsigned epd_page_get(unsigned strip, unsigned column, uint32_t rails[EPD_PAGE_S
   unsigned first;
   const size_t size = gates(column, &first) * sizeof(uint32_t);
   memcpy(rails, &page->rails[strip][first], size);
-  memcpy(area, &page->area[strip][first], size);
+  if (area != NULL)
+    memcpy(area, &page->area[strip][first], size);
   return flags[strip][column];
 }
 
@@ -95,6 +96,16 @@ static uint32_t move_plane(uint32_t *out, const uint32_t *near, const uint32_t *
   const uint32_t mask = by->mask;
   const int across = by->across, step = by->step;
   uint32_t changed = 0;
+  /* Inside a vertical scroll each gate row reads only itself, and all its
+   * bits are replaced. Only the top and bottom strips need a masked merge. */
+  if (across == 0 && mask == UINT32_MAX) {
+    for (unsigned row = by->first; row < by->end; ++row) {
+      const uint32_t moved = near[row] << up | far[row] >> 1 >> down;
+      changed |= out[row] ^ moved;
+      out[row] = moved;
+    }
+    return changed;
+  }
   int row = step > 0 ? (int)by->first : (int)by->end - 1;
   for (unsigned left = by->end - by->first; left != 0u; --left, row += step) {
     const uint32_t old = out[row];
@@ -170,6 +181,26 @@ void epd_page_move(const epd_page_rect *to, int dx, int dy, uint32_t changed[EPD
         changed[strip] |= 1u << column;
     }
   }
+}
+
+/* Keep a moving picture and the trail it uncovered in the same batch. Propagate
+ * through touching requests only, so a change elsewhere cannot starve them. */
+bool epd_page_still(const uint32_t wants[EPD_PAGE_STRIPS], uint32_t ready[EPD_PAGE_STRIPS]) {
+  uint32_t removed, any;
+  do {
+    removed = any = 0;
+    uint32_t above = 0;
+    for (unsigned row = 0; row < EPD_PAGE_STRIPS; ++row) {
+      const uint32_t below = row + 1u < EPD_PAGE_STRIPS ? wants[row + 1u] & ~ready[row + 1u] : 0u;
+      const uint32_t busy = above | (wants[row] & ~ready[row]) | below;
+      const uint32_t defer = ready[row] & (busy | busy << 1 | busy >> 1);
+      removed |= defer;
+      ready[row] &= ~defer;
+      any |= ready[row];
+      above = wants[row] & ~ready[row];
+    }
+  } while (removed != 0u && any != 0u);
+  return any != 0u;
 }
 
 static unsigned area(const epd_page_box *b) { return (b->end - b->top) * (b->right - b->left); }

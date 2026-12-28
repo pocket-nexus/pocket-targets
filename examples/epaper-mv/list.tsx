@@ -4,6 +4,7 @@ import { createGesture } from "@pocketjs/framework/gesture";
 import { createScroller } from "@pocketjs/framework/kinetics";
 import type { NodeMirror } from "@pocketjs/framework/solid";
 import { Text, View } from "@pocketjs/framework/solid/components";
+import { setScrollInterval } from "../../targets/sifli-sf32lb57-epd-gyd7n6/controls.ts";
 import { Item, hide, keep, show } from "./item.tsx";
 
 type Row = readonly [title: string, note: string];
@@ -79,12 +80,14 @@ export function FactList(props: { ref: (list: List) => void }) {
   });
   props.ref({
     open() {
+      setScrollInterval(33, { lightText: true });
       age = 0;
       placed = -1;
       scroller.scrollTo(0, { immediate: true });
       place();
     },
     close() {
+      setScrollInterval(0);
       age = undefined;
       scroller.stop();
     },

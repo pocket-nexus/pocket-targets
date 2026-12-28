@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { defineHostConfig, isHostTarget } from "@pocketjs/framework/host-config";
 import { stageSifliProject } from "../kits/sifli/index.ts";
 import { playTrack, stopTrack } from "../targets/sifli-sf32lb57-epd-gyd7n6/speaker.ts";
 import {
-  milliseconds, refreshPanel, setFrontlight,
+  milliseconds, refreshPanel, setFrontlight, setScrollInterval,
 } from "../targets/sifli-sf32lb57-epd-gyd7n6/controls.ts";
 import {
   SIFLI_SF32LB57_EPD_GYD7N6_BOARD,
@@ -25,6 +25,8 @@ describe.skipIf(!cc)("SF32LB57 e-paper C code on the host", () => {
   const dir = mkdtempSync(join(tmpdir(), "pocket-targets-epd-"));
   const tone = join(dir, "tone");
   const page = join(dir, "page");
+  const transition = join(dir, "transition");
+  const stream = join(dir, "stream");
 
   const compile = (args: string[], out: string) => {
     const run = Bun.spawnSync(
@@ -50,6 +52,21 @@ describe.skipIf(!cc)("SF32LB57 e-paper C code on the host", () => {
       ],
       page,
     );
+    compile(
+      [
+        "-I", join(board, "host"), "-I", join(board, "peripherals/epd_e0470a03"),
+        join(board, "host/epd_page.c"), join(root, "tests/sifli-epd-transition.c"),
+      ],
+      transition,
+    );
+    // Compile the actual writer and retire loop with a single-threaded test port.
+    const peripheral = join(board, "peripherals/epd_e0470a03");
+    copyFileSync(join(peripheral, "epd_stream.c"), join(dir, "epd_stream.c"));
+    copyFileSync(join(root, "tests/sifli-epd-stream-port.h"), join(dir, "epd_stream_port.h"));
+    compile(
+      ["-I", peripheral, join(dir, "epd_stream.c"), join(root, "tests/sifli-epd-stream.c")],
+      stream,
+    );
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -60,6 +77,16 @@ describe.skipIf(!cc)("SF32LB57 e-paper C code on the host", () => {
 
   test("tone mapping equals its rules for every gray, class and mask position", () => {
     const run = Bun.spawnSync([tone], { stdout: "pipe", stderr: "pipe" });
+    expect(run.exitCode, run.stdout.toString() + run.stderr.toString()).toBe(0);
+  });
+
+  test("scrolling clears departing glyphs and protects solid shapes across strips", () => {
+    const run = Bun.spawnSync([transition], { stdout: "pipe", stderr: "pipe" });
+    expect(run.exitCode, run.stdout.toString() + run.stderr.toString()).toBe(0);
+  });
+
+  test("scrolling eases strokes into black, preserves overlaps and retires mixed tags", () => {
+    const run = Bun.spawnSync([stream], { stdout: "pipe", stderr: "pipe" });
     expect(run.exitCode, run.stdout.toString() + run.stderr.toString()).toBe(0);
   });
 });
@@ -121,6 +148,25 @@ describe("SF32LB57 e-paper target", () => {
       refreshPanel();
       expect(milliseconds()).toBe(1234);
       expect(calls).toEqual([[100, 2], [0, 1], [50, 0], "refresh"]);
+    } finally {
+      delete host.epaper;
+    }
+  });
+
+  test("scroll pacing and lighter text are opt-in and reset when the list closes", () => {
+    const host = globalThis as { epaper?: unknown };
+    const calls: [number, boolean][] = [];
+    expect(() => setScrollInterval(33)).not.toThrow();
+    host.epaper = {};
+    try {
+      expect(() => setScrollInterval(33)).not.toThrow();
+      host.epaper = { scrollInterval: (ms: number, light: boolean) => calls.push([ms, light]) };
+      setScrollInterval(1001);
+      setScrollInterval(-1);
+      setScrollInterval(1000 / 30);
+      setScrollInterval(33, { lightText: true });
+      setScrollInterval(0);
+      expect(calls).toEqual([[1000, false], [0, false], [33, false], [33, true], [0, false]]);
     } finally {
       delete host.epaper;
     }

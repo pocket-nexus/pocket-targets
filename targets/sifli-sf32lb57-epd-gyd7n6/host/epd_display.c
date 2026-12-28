@@ -6,12 +6,11 @@
 
 #include "bf0_hal.h"
 #include "epd_blit.h"
-#include "epd_bytes.h"
-#include "epd_hold.h"
 #include "epd_page.h"
 #include "epd_panel.h"
 #include "epd_stream.h"
 #include "epd_tone.h"
+#include "epd_transition.h"
 #include "mem_section.h"
 #include "rtconfig.h"
 
@@ -37,7 +36,7 @@ _Static_assert(EPD_TONE_INK_GRAY == EPD_PAGE_INK_GRAY && EPD_TONE_AREA_GRAY == E
                "block flags");
 _Static_assert(EPD_DISPLAY_WIDTH == EPD_HEIGHT && EPD_DISPLAY_HEIGHT == EPD_WIDTH &&
                    EPD_DISPLAY_STRIP_ROWS == EPD_BLOCK && EPD_TONE_SIDE == EPD_BLOCK &&
-                   EPD_HOLD_SIDE == EPD_BLOCK && EPD_PAGE_SIDE == EPD_BLOCK &&
+                   EPD_PAGE_SIDE == EPD_BLOCK &&
                    EPD_PAGE_WIDTH == EPD_DISPLAY_WIDTH && EPD_PAGE_HEIGHT == EPD_DISPLAY_HEIGHT,
                "the screen is the panel turned by 90 degrees");
 
@@ -72,16 +71,23 @@ static uint32_t selected[STRIPS]; /* blocks of the open convergence batch */
 static uint32_t blank[STRIPS];    /* bit c: the block is white paper and at rest there */
 static rt_tick_t changed[STRIPS][COLUMNS];
 static rt_tick_t last_change;
-/* 1.3 MB, which only the CPU reads. */
-L2_NON_RET_BSS_SECT(epd_hold, static epd_hold_block hold[STRIPS * COLUMNS]);
+/* Keep the levels of repainted blocks until the last strip has arrived.
+ * Ordinary black and white animation does not touch this buffer. */
+L2_NON_RET_BSS_SECT(epd_levels,
+                    ALIGN(32) static uint8_t levels[STRIPS][COLUMNS][EPD_BLOCK * EPD_BLOCK]);
 /* 208 KB: what the application drew. */
 L2_NON_RET_BSS_SECT(epd_page, static epd_page drawn);
 static uint32_t moved[STRIPS];   /* bit c: the block moved and is not sent yet */
+static uint32_t scrolling[STRIPS]; /* vertical move including the newly exposed strip */
 static uint32_t repaint[STRIPS]; /* bit c: the application has to draw it again */
-static uint32_t holding[STRIPS]; /* bit c: the block holds pixels */
-static uint32_t away[STRIPS];    /* bit c: some of its pixels may not be at home */
-static uint32_t settled_at, settled;
-static uint32_t frame_tick; /* the same for every block of a frame */
+static uint32_t painted[STRIPS]; /* bit c: received a strip for this block */
+/* At fixed screen coordinates, before the page is scrolled or repainted. */
+L2_NON_RET_BSS_SECT(epd_solid,
+                    ALIGN(32) static uint32_t previous_solid[STRIPS][COLUMNS][EPD_BLOCK]);
+static uint32_t pending[STRIPS];
+static uint32_t kept[STRIPS]; /* only these blocks have a nonempty previous_solid mask */
+static rt_tick_t scroll_interval, last_scroll;
+static bool scroll, paced, light_scroll_text;
 static bool converging;
 static uint64_t refreshed_at, next_token;
 static epd_display_stats stats;
@@ -175,10 +181,6 @@ static int32_t blit(void *context, const pocket_gray_blit *b) {
 }
 #endif
 
-static uint32_t hold_tick(void) {
-  return (uint32_t)((uint64_t)rt_tick_get() * 1000u / RT_TICK_PER_SECOND / EPD_HOLD_TICK_MS);
-}
-
 /* Is all of the block white area? Most of what is redrawn around moving text. */
 static bool white_area(const uint8_t *pixels, unsigned width) {
   const uint32_t white = 0x00ff00ffu | (uint32_t)EPD_TONE_AREA * 0x01000100u;
@@ -197,66 +199,32 @@ static bool white_area(const uint8_t *pixels, unsigned width) {
 }
 
 static uint32_t fast[EPD_BLOCK], solid[EPD_BLOCK]; /* of one block: the rails, the area colors */
-static uint8_t gray[EPD_BLOCK * EPD_BLOCK];
-
-/* Send the block in `fast` and `solid`, whose EPD_PAGE_* flags are `about`. `gray` is
- * read when `levels`. */
-static void send_block(unsigned row, unsigned column, unsigned about, bool levels, bool converge) {
-  const uint32_t bit = 1u << column;
-  if (epd_hold_draw(&hold[row * COLUMNS + column], block_width(column), fast, solid, frame_tick))
-    holding[row] |= bit;
-  else
-    holding[row] &= ~bit;
-  away[row] |= bit;
-  const uint32_t started = HAL_DBG_DWT_GetCycles();
-  unsigned result =
-      epd_stream_write(row, gate_block(column), fast, levels ? gray : NULL, converge, 0);
-  stats.write_cycles += HAL_DBG_DWT_GetCycles() - started;
-  if (!levels && (about & (EPD_PAGE_INK_GRAY | EPD_PAGE_AREA_GRAY)) != 0u)
-    result |= EPD_WANTS_GRAY;
-  if ((result & EPD_WROTE) != 0u)
-    changed[row][column] = last_change = rt_tick_get();
-  if ((result & EPD_WANTS_GRAY) != 0u)
-    wants[row] |= bit;
-  else
-    wants[row] &= ~bit;
-  if (about == EPD_PAGE_WHITE && ((holding[row] | wants[row]) & bit) == 0u)
-    blank[row] |= bit;
-  else
-    blank[row] &= ~bit;
-}
 
 static void write_block(unsigned row, unsigned column) {
   const unsigned x = column * EPD_BLOCK;
   const unsigned width = block_width(column);
   const uint8_t *const pixels = strip + 2u * x;
-  const uint32_t started = HAL_DBG_DWT_GetCycles(), sending = stats.write_cycles;
+  const uint32_t bit = 1u << column;
   ++stats.blocks;
   const bool white = white_area(pixels, width);
   if (white) {
     epd_page_put_white(row, column);
-    /* As the last time: nothing to drive, to hold or to converge. */
-    if ((blank[row] >> column & 1u) != 0u) {
-      stats.tone_cycles += HAL_DBG_DWT_GetCycles() - started;
+    if ((blank[row] & bit) != 0u) {
+      painted[row] &= ~bit;
       return;
     }
-  }
-  const bool converge = converging && (selected[row] >> column & 1u) != 0u;
-  const bool levels = converge || epd_stream_has_gray(row, gate_block(column));
-  unsigned about = EPD_PAGE_WHITE;
-  if (white) {
-    memset(fast, 0xff, sizeof(fast));
-    memset(solid, 0xff, sizeof(solid));
-    if (levels)
-      memset(gray, 15, sizeof(gray));
   } else {
-    about = epd_tone_rails(pixels, EPD_DISPLAY_WIDTH * 2u, width, fast, solid);
+    const unsigned about = epd_tone_rails(pixels, EPD_DISPLAY_WIDTH * 2u, width, fast, solid);
     epd_page_put(row, column, fast, solid, about);
-    if (levels)
+  }
+  painted[row] |= bit;
+  if ((converging && (selected[row] & bit) != 0u) || epd_stream_has_gray(row, gate_block(column))) {
+    uint8_t *const gray = levels[row][column];
+    if (white)
+      memset(gray, 15, EPD_BLOCK * EPD_BLOCK);
+    else
       epd_tone_levels(pixels, EPD_DISPLAY_WIDTH * 2u, width, gray);
   }
-  send_block(row, column, about, levels, converge);
-  stats.tone_cycles += HAL_DBG_DWT_GetCycles() - started - (stats.write_cycles - sending);
 }
 
 /* ---- Content that moved -------------------------------------------------------- */
@@ -276,10 +244,21 @@ static int32_t move_pixels(void *context, const pocket_rect *destination, int32_
       .x0 = r->x, .y0 = r->y, .x1 = r->x + r->width, .y1 = r->y + r->height};
   if (!epd_page_movable(&to, dx, dy))
     return POCKET_STATUS_UNSUPPORTED;
+  const uint32_t started = HAL_DBG_DWT_GetCycles();
   epd_page_move(&to, dx, dy, moved);
+  scroll |= dy != 0 && dx == 0;
   /* The page has no grays. A pixel that moved goes to its rail and converges
    * later, but one beside the destination keeps its gray: draw it again. */
   const unsigned left = to.x0 / EPD_BLOCK, right = (to.x1 - 1u) / EPD_BLOCK;
+  if (light_scroll_text && dy != 0 && dx == 0) {
+    /* The runtime repaints the exposed strip and sometimes the boundaries.
+     * Keep those strokes on the same timing as the ones copied by the move. */
+    const unsigned top = dy > 0 ? to.y0 - dy : to.y0;
+    const unsigned bottom = dy < 0 ? to.y1 - dy : to.y1;
+    const uint32_t columns = (2u << right) - (1u << left);
+    for (unsigned row = top / EPD_BLOCK; row * EPD_BLOCK < bottom; ++row)
+      scrolling[row] |= columns;
+  }
   for (unsigned row = to.y0 / EPD_BLOCK; row * EPD_BLOCK < to.y1; ++row)
     for (unsigned column = left; column <= right; ++column) {
       const unsigned x = column * EPD_BLOCK, y = row * EPD_BLOCK;
@@ -288,60 +267,101 @@ static int32_t move_pixels(void *context, const pocket_rect *destination, int32_
       if (!whole && epd_stream_has_gray(row, gate_block(column)))
         repaint[row] |= 1u << column;
     }
+  stats.move_cycles += HAL_DBG_DWT_GetCycles() - started;
   ++stats.moves;
   return POCKET_STATUS_OK;
 }
 
-static void send_moved(unsigned row) {
-  const uint32_t started = HAL_DBG_DWT_GetCycles(), sending = stats.write_cycles;
-  for (uint32_t left = moved[row]; left != 0u; left &= left - 1u) {
-    const unsigned column = (unsigned)__builtin_ctz(left);
-    const unsigned about = epd_page_get(row, column, fast, solid);
-    const bool levels = epd_stream_has_gray(row, gate_block(column));
-    if (levels)
-      for (unsigned i = 0; i < sizeof(gray); i += 4u)
-        epd_store4(gray + i, epd_spread4(fast[i / EPD_BLOCK] >> i % EPD_BLOCK & 15u) &
-                                 EPD_REPEAT4(15));
-    send_block(row, column, about, levels, false);
-    if ((about & (EPD_PAGE_INK_GRAY | EPD_PAGE_AREA_GRAY)) != 0u)
-      wants[row] |= 1u << column;
-    ++stats.moved;
+/* No change in the next presentation confirms the white pixels too. */
+static void finish_erasures(unsigned row, uint32_t blocks) {
+  for (; blocks != 0u; blocks &= blocks - 1u) {
+    const unsigned column = (unsigned)__builtin_ctz(blocks);
+    /* Only deferred erasures still differ from the retained page. */
+    epd_page_get(row, column, fast, NULL);
+    epd_stream_send(row, gate_block(column), fast, fast);
+    pending[row] &= ~(1u << column);
+    changed[row][column] = last_change = rt_tick_get();
   }
-  moved[row] = 0;
-  stats.move_cycles += HAL_DBG_DWT_GetCycles() - started - (stats.write_cycles - sending);
 }
 
-/* Pixels a moving shape has left go back to their color. After the frame is
- * drawn: a pixel the shape has come back to stays. */
-static void release_held(void) {
-  static uint32_t change[EPD_BLOCK];
-  const uint32_t tick = frame_tick;
-  for (unsigned row = 0; row < STRIPS; ++row)
-    for (uint32_t left = holding[row]; left != 0u; left &= left - 1u) {
-      const unsigned column = (unsigned)__builtin_ctz(left);
-      bool more;
-      if (epd_hold_release(&hold[row * COLUMNS + column], block_width(column), change, fast, tick,
-                           &more)) {
-        epd_stream_send(row, gate_block(column), change, fast);
-        changed[row][column] = last_change = rt_tick_get();
-      }
-      if (!more)
-        holding[row] &= ~(1u << column);
-    }
-  /* Every block once in 64 ticks. */
-  uint32_t due = (tick - settled_at) * (STRIPS * COLUMNS) / 64u;
-  if (due == 0u)
-    return;
-  settled_at = tick;
-  if (due > STRIPS * COLUMNS)
-    due = STRIPS * COLUMNS;
-  for (; due > 0u; --due) {
-    const unsigned row = settled / COLUMNS, column = settled % COLUMNS;
-    if ((away[row] >> column & 1u) != 0u &&
-        !epd_hold_settle(&hold[settled], block_width(column), tick))
-      away[row] &= ~(1u << column);
-    settled = settled + 1u == STRIPS * COLUMNS ? 0u : settled + 1u;
+static void send_block(unsigned row, unsigned column) {
+  const unsigned gate = gate_block(column);
+  const uint32_t bit = 1u << column;
+  const bool shifted = (moved[row] & bit) != 0u;
+  const bool converge = converging && (selected[row] & bit) != 0u && !shifted;
+  const unsigned about = epd_page_get(row, column, fast, solid);
+  const uint8_t *gray = NULL;
+  if (shifted) {
+    /* Moved pixels go directly to the rails, including old grays. */
+    ++stats.moved;
+  } else if (converge || epd_stream_has_gray(row, gate)) {
+    gray = levels[row][column];
   }
+
+  uint32_t *const keep = previous_solid[row][column];
+  unsigned result = epd_stream_write_pending(row, gate, fast, gray, converge, 0,
+                                             (kept[row] & bit) != 0u ? keep : NULL,
+                                             (scrolling[row] & bit) != 0u ? solid : NULL);
+  /* A scrolling glyph on paper never needs this PSRAM load or store. */
+  uint32_t any = 0;
+  for (unsigned i = 0; i < block_width(column); ++i) {
+    solid[i] = epd_keep_black(fast[i], solid[i]);
+    any |= solid[i];
+  }
+  if (any != 0u) {
+    memcpy(keep, solid, block_width(column) * sizeof(*keep));
+    kept[row] |= bit;
+  } else {
+    kept[row] &= ~bit;
+  }
+  if ((result & EPD_PENDING_WHITE) != 0u)
+    pending[row] |= bit;
+  else
+    pending[row] &= ~bit;
+  if (gray == NULL && (about & (EPD_PAGE_INK_GRAY | EPD_PAGE_AREA_GRAY)) != 0u)
+    result |= EPD_WANTS_GRAY;
+  /* A new gray can have the same fast rail as the old color. It still needs
+   * a full still interval before a gray waveform is allowed to start. */
+  if ((result & (EPD_WROTE | EPD_PENDING_WHITE)) != 0u ||
+      ((result & EPD_WANTS_GRAY) != 0u && (wants[row] & bit) == 0u))
+    changed[row][column] = last_change = rt_tick_get();
+  if ((result & EPD_WANTS_GRAY) != 0u)
+    wants[row] |= bit;
+  else
+    wants[row] &= ~bit;
+  if (about == EPD_PAGE_WHITE && (wants[row] & bit) == 0u)
+    blank[row] |= bit;
+  else
+    blank[row] &= ~bit;
+}
+
+/* Only pace retained vertical moves. Wait after drawing, before the first
+ * write, with the panel thread free to keep scanning. Never catch up a late
+ * update by shortening the next one. */
+static void pace_scroll(void) {
+  if (!scroll || scroll_interval == 0u)
+    return;
+  const rt_tick_t elapsed = rt_tick_get() - last_scroll;
+  if (paced && elapsed < scroll_interval)
+    rt_thread_delay(scroll_interval - elapsed);
+  last_scroll = rt_tick_get();
+  paced = true;
+}
+
+static void send_frame(void) {
+  pace_scroll();
+  scroll = false;
+  const uint32_t started = HAL_DBG_DWT_GetCycles();
+  epd_stream_update_begin();
+  for (unsigned row = 0; row < STRIPS; ++row) {
+    const uint32_t updates = painted[row] | moved[row];
+    finish_erasures(row, pending[row] & ~updates);
+    for (uint32_t left = updates; left != 0u; left &= left - 1u)
+      send_block(row, (unsigned)__builtin_ctz(left));
+    painted[row] = moved[row] = scrolling[row] = 0;
+  }
+  epd_stream_update_end();
+  stats.write_cycles += HAL_DBG_DWT_GetCycles() - started;
 }
 
 static int32_t flush(void *context, const pocket_rect *regions, size_t count, uint64_t *token) {
@@ -360,21 +380,19 @@ static int32_t flush(void *context, const pocket_rect *regions, size_t count, ui
       blocks |= 1u << (x / EPD_BLOCK);
     r = (const pocket_rect *)(const void *)((const uint8_t *)r + r->struct_size);
   }
-  /* From top to bottom, as the application draws. */
-  for (unsigned above = 0; above < row; ++above)
-    if (moved[above] != 0u)
-      send_moved(above);
+  const uint32_t started = HAL_DBG_DWT_GetCycles();
   moved[row] &= ~blocks;
   repaint[row] &= ~blocks;
   for (unsigned column = 0; column < COLUMNS; ++column)
     if ((blocks >> column & 1u) != 0u)
       write_block(row, column);
+  stats.tone_cycles += HAL_DBG_DWT_GetCycles() - started;
   ++stats.flushes;
   *token = ++next_token;
   return POCKET_STATUS_OK;
 }
 
-/* The streaming core holds a copy of every pixel when flush returns. */
+/* The page and levels own every pixel when flush returns. */
 static int32_t wait(void *context, uint64_t token) {
   (void)context;
   return token == next_token ? POCKET_STATUS_OK : POCKET_STATUS_INVALID;
@@ -390,16 +408,15 @@ static bool select_still(void) {
   bool any = false;
   for (unsigned row = 0; row < STRIPS; ++row) {
     selected[row] = 0;
-    for (uint32_t left = wants[row] & ~moved[row]; left != 0u; left &= left - 1u) {
+    for (uint32_t left = wants[row] & ~(moved[row] | pending[row]); left != 0u; left &= left - 1u) {
       const unsigned column = (unsigned)__builtin_ctz(left);
-      if ((holding[row] >> column & 1u) != 0u || now - changed[row][column] < still ||
-          epd_stream_block_busy(row, gate_block(column)))
+      if (now - changed[row][column] < still || epd_stream_block_busy(row, gate_block(column)))
         continue;
       selected[row] |= 1u << column;
       any = true;
     }
   }
-  return any && epd_stream_converge_open();
+  return any && epd_page_still(wants, selected) && epd_stream_converge_open();
 }
 
 /* The runtime asks once per present, before it draws: repaint the blocks that
@@ -409,7 +426,6 @@ static int32_t host_damage(void *context, pocket_rect *out, size_t capacity, siz
   if (out == NULL || count == NULL)
     return POCKET_STATUS_INVALID;
   *count = 0;
-  frame_tick = hold_tick();
   if (capacity == 0u)
     return POCKET_STATUS_OK;
   converging = select_still() || converging;
@@ -440,13 +456,13 @@ bool epd_display_init(void) {
   const epd_panel_config config = {
       .vcom_mv = EPD_VCOM_MV, .celsius = PANEL_CELSIUS, .keep_alive_ms = KEEP_ALIVE_MS};
   epd_tone_init();
-  epd_hold_init(hold, STRIPS * COLUMNS);
   epd_page_init(&drawn);
+  memset(kept, 0, sizeof(kept));
+  memset(pending, 0, sizeof(pending));
 #if BLIT
   if (!epd_blit_init())
     rt_kprintf("[epd] the 2D engine does not draw as the rasterizer: the CPU draws images\n");
 #endif
-  settled_at = frame_tick = hold_tick();
   return epd_panel_start(&config);
 }
 
@@ -454,6 +470,12 @@ bool epd_display_ready(void) {
   const epd_panel_state state = epd_panel_status();
   /* Changes made during a fault are driven when the panel recovers. */
   return state == EPD_PANEL_READY || state == EPD_PANEL_FAULT;
+}
+
+void epd_display_scroll_interval(uint32_t ms, bool light_text) {
+  scroll_interval = rt_tick_from_millisecond(ms);
+  light_scroll_text = light_text;
+  paced = false;
 }
 
 static uint32_t waiting(void) {
@@ -464,10 +486,7 @@ static uint32_t waiting(void) {
 }
 
 void epd_display_presented(void) {
-  for (unsigned row = 0; row < STRIPS; ++row)
-    if (moved[row] != 0u)
-      send_moved(row);
-  release_held();
+  send_frame();
   if (converging) {
     uint32_t frames;
     const uint8_t(*const drive)[EPD_CONVERGE_CODES] = epd_panel_converge_drive(&frames);
@@ -486,6 +505,11 @@ void epd_display_presented(void) {
 void epd_display_refresh(void) {
   if (epd_panel_status() != EPD_PANEL_READY)
     return;
+  /* The whole-panel waveform takes a snapshot of the rails. */
+  epd_stream_update_begin();
+  for (unsigned row = 0; row < STRIPS; ++row)
+    finish_erasures(row, pending[row]);
+  epd_stream_update_end();
   epd_stream_stats stream;
   epd_stream_stats_get(&stream);
   refreshed_at = stream.changed;

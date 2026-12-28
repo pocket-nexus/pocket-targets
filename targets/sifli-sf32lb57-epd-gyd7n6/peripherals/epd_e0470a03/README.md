@@ -9,6 +9,7 @@ TPS65185 supply. RT-Thread and the SiFli SDK are its only dependencies.
 | --- | --- |
 | `epd_panel.h` | `epd_panel_start`, `epd_panel_status`, `epd_panel_refresh`, `epd_panel_converge_drive`, `epd_panel_stats_get`: power, scan frames, full-panel waveforms |
 | `epd_stream.h` | `epd_stream_write` and the convergence calls: changes pixels while the panel scans |
+| `epd_transition.h` | Pending white requests and end tags for an update |
 | `epd_stream_port.h` | Lock, interrupt mask and memory sections of the streaming core |
 | `epd_waveform.h` | Drive codes from the vendor's table |
 | `epd_timing.h` | TCON and PTM1 timing of one scan frame |
@@ -40,11 +41,26 @@ once per change.
 | 210–237 | Converging: 14 grays, from black or from white |
 | 240–255 | At rest at gray 0–15 |
 
-- Drives: 12 frames to black, 14 to white, of which the first 2 are black when
-  the pixel was at rest on black. A pixel that turns around gets a full drive to
-  the new rail.
+- Black uses 12 scans and white uses 14. When erasing black, two black
+  scans precede white. The timing is the same for active and settled black.
+  A transition from gray to white skips these two scans.
+- With a `scroll_area` mask, new black outside the area bits gets a tag ending
+  one scan later. The lookup table drives black on scan 1, holds on scan 2,
+  then drives black on scans 3–13 if the pixel is still black. It never drives
+  a black tag white. If a regular black drive needs the same end tag, its
+  first pulse takes priority over the hold. The extra scan must fit within
+  the existing erasure window.
+- Bracket a presentation with `epd_stream_update_begin` and
+  `epd_stream_update_end` to wake an idle panel after the last write.
+  Pass the previous drawing's black area bits to `epd_stream_write_pending`.
+  They can defer erasure for one presentation. Text and edges begin erasure
+  immediately. For unchanged blocks with outstanding erasures, pass the retained
+  page's white bits to `epd_stream_send` as both the change and white bits.
+  Only pixels that still differ from the page receive a drive.
 - An ended byte returns to its rest value within 81 frames, before the ring of
-  105 comes round. The thread checks 32 blocks per frame.
+  105 comes round. During a scan the thread waits 27 frames before retiring a
+  block. At 20 blocks per pass, the 836 blocks take at most 42 passes. The
+  lookup table supplies the replacement byte and remaining drive time together.
 - A failed frame is scanned again with the same table. A frame that would find
   bytes too old drives nothing.
 - The state buffer (831744 bytes) is in PSRAM, one target bit per pixel (103968
@@ -64,10 +80,9 @@ once per change.
 | PTM1 core 0 | Starts LCDC1, generates SPV |
 | PTM1 core 1 | Generates XLE, 0.83 µs wide, from gate line 4 |
 
-Measured on the board at 240 MHz: the frame interrupt takes at most 45 µs, or
-80 µs while a list is dragged and other interrupts come between; one call of the
-retire pass takes at most 3.8 ms, and writing a 32×32 block 44 µs on
-average in an animation.
+Measured on the board at 240 MHz, the frame interrupt takes at most 45 µs, or
+80 µs while a list is dragged and other interrupts come between. The longest
+retire pass during two replays of the list drag in `epaper-mv` was 1.73 ms.
 
 ## Power
 
@@ -99,7 +114,7 @@ The panel's inputs are driven low while the rails are off.
 | --- | --- | --- |
 | `epd_timing.{h,c}` | `epd_e0470a03_timing.{h,c}` of [OpenSiFli/SiFli-EPD-Platform](https://github.com/OpenSiFli/SiFli-EPD-Platform) at `9ecfa95c`. Changed: the scan starts from `epd_timing_launch` instead of a hook in a forked HAL; LCDC1 only; interrupt code in SRAM | Apache-2.0 |
 | `epd_pmic.{h,c}` | `epd_tps.{h,c}` of the same revision. Changed: one call powers up and waits; no standby state. Registers: TI SLVSAQ8G | Apache-2.0 |
-| `epd_panel`, `epd_stream`, `epd_stream_port`, `epd_waveform` | Written for this repository | MIT |
+| `epd_panel`, `epd_stream`, `epd_stream_port`, `epd_transition`, `epd_waveform` | Written for this repository | MIT |
 
 `epd_waveform.bin` and `libepd_waveform_bin_reader_gcc.a` are linked from the
 SiFli SDK (`customer/peripherals/display/epd_e0470a03/waveform`); this

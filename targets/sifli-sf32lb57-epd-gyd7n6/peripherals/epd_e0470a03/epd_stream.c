@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "epd_stream_port.h"
+#include "epd_transition.h"
 
 /* Block flags. */
 #define GRAY 1u  /* may hold pixels at rest between the rails, or codes */
@@ -12,6 +13,7 @@
 #define REPEAT4(value) ((uint32_t)(value) * 0x01010101u)
 
 enum converge { CONVERGE_IDLE, CONVERGE_OPEN, CONVERGE_RUN, CONVERGE_ENDED };
+enum black_drive { BLACK_UNUSED, BLACK_NORMAL, BLACK_LIGHT };
 
 static struct {
   epd_stream_wave wave;
@@ -20,6 +22,7 @@ static struct {
   uint32_t retire_late; /* frames an ended tag stays while the panel scans */
   uint8_t *state;
   uint32_t *target;
+  bool updating, wake; /* writer only, until the last block of a presentation */
 
   /* Shared with the frame interrupt. Threads write them with it masked. */
   volatile uint32_t time;
@@ -34,6 +37,7 @@ static struct {
   bool converge_table; /* the table holds drive codes of a batch */
   uint8_t live[2 * EPD_RING];
   uint32_t live_count;
+  uint8_t black_drive[EPD_RING]; /* indexed by exclusive end, like the pixel tags */
 
   /* Under the lock. */
   uint32_t cursor;
@@ -48,12 +52,6 @@ static uint32_t lut[256];
 
 static inline bool before(uint32_t a, uint32_t b) { return (int32_t)(a - b) < 0; }
 
-static inline uint32_t ring(uint32_t value) {
-  while (value >= EPD_RING)
-    value -= EPD_RING;
-  return value;
-}
-
 /* ---- Frame interrupt ----------------------------------------------------- */
 
 static void EPD_FRAME_CODE(set)(uint32_t tag, uint32_t code) {
@@ -65,10 +63,19 @@ static void EPD_FRAME_CODE(build)(void) {
   for (uint32_t i = 0; i < s.live_count; ++i)
     lut[s.live[i]] = EPD_LUT_ENTRY(EPD_CODE_HOLD);
   s.live_count = 0;
-  for (uint32_t left = 1; left <= s.wave.black; ++left)
-    set(ring(s.phase + left), EPD_CODE_BLACK);
+  /* Light strokes start immediately, hold on scan two, then finish the
+   * remaining black pulses. No redraw or white drive is needed to settle. */
+  s.black_drive[s.phase] = BLACK_UNUSED;
+  for (uint32_t left = 1; left < s.wave.black; ++left)
+    set(epd_phase(s.phase + left), EPD_CODE_BLACK);
+  const uint32_t normal = epd_phase(s.phase + s.wave.black);
+  const uint32_t light = epd_phase(normal + 1u);
+  if (s.wave.black && s.black_drive[normal] != BLACK_LIGHT)
+    set(normal, EPD_CODE_BLACK);
+  if (s.black_drive[light] == BLACK_LIGHT)
+    set(light, EPD_CODE_BLACK);
   for (uint32_t left = 1; left <= (uint32_t)s.wave.white + s.wave.pre; ++left)
-    set(EPD_TAG_WHITE + ring(s.phase + left),
+    set(EPD_TAG_WHITE + epd_phase(s.phase + left),
         left <= s.wave.white ? EPD_CODE_WHITE : EPD_CODE_BLACK);
 
   if (s.converge == CONVERGE_RUN) {
@@ -145,21 +152,38 @@ const uint32_t *EPD_FRAME_CODE(epd_stream_lut)(void) { return lut; }
 
 typedef struct {
   uint32_t frame; /* the first driven frame */
-  uint32_t phase; /* the ring time when it was opened */
-  /* New values, four times: of a pixel sent to black, of one sent to white, and
-   * of one sent to white that rests on black or whose drive to black has ended.
-   * The last starts with the pre-pulse. */
-  uint32_t black, white, from_rest;
+  epd_transition tags;
+  uint32_t light;
 } issue;
 
+/* Union of each kind of change across the rows of one block. */
+typedef struct {
+  uint32_t black, light, white, rows;
+} changes;
+
 /* Sample the ring time and announce the deadlines before a pixel carries one. */
-static void open_issue(issue *out, uint32_t delay, bool forced) {
+static void open_issue(issue *out, uint32_t delay, const changes *bits) {
   const uint32_t first_end = s.wave.black < s.wave.white ? s.wave.black : s.wave.white;
   const uint32_t full = (uint32_t)s.wave.white + s.wave.pre;
   const uint32_t last_end = s.wave.black > full ? s.wave.black : full;
   const uint32_t level = epd_port_mask();
   const uint32_t phase = s.phase;
   const uint32_t frame = s.time + 1u + delay;
+  out->frame = frame;
+  out->tags = epd_transition_tags(&s.wave, phase + 1u + delay);
+  const uint32_t black = out->tags.black;
+  const uint32_t later = epd_phase(black + 1u);
+  /* Two writes can share an end tag. A regular stroke must always start on
+   * time, including a delayed one already queued for the next scan. */
+  if (bits->light && s.wave.black != 0u && s.wave.black < full &&
+      s.black_drive[later] != BLACK_NORMAL) {
+    s.black_drive[later] = BLACK_LIGHT;
+    out->light = later;
+  } else {
+    out->light = black;
+  }
+  if (bits->black || (bits->light && out->light == black))
+    s.black_drive[black] = BLACK_NORMAL;
   if (before(s.deadline, frame + last_end))
     s.deadline = frame + last_end;
   if (!s.have_oldest || before(frame + first_end, s.oldest)) {
@@ -167,43 +191,9 @@ static void open_issue(issue *out, uint32_t delay, bool forced) {
     s.have_oldest = true;
   }
   epd_port_unmask(level);
-
-  const uint32_t white = EPD_TAG_WHITE + ring(phase + 1u + delay + s.wave.white);
-  out->frame = frame;
-  out->phase = phase;
-  out->black = REPEAT4(ring(phase + 1u + delay + s.wave.black));
-  out->white = REPEAT4(white);
-  /* Where a pixel of a late write is, is unknown. */
-  out->from_rest = REPEAT4(forced ? white : EPD_TAG_WHITE + ring(phase + 1u + delay + full));
-}
-
-/* 0xff in every byte whose bit of `four` is set. */
-static inline uint32_t spread4(uint32_t four) {
-  return (four * 0x00204081u & 0x01010101u) * 0xffu;
 }
 
 static inline uint32_t all_rows(unsigned rows) { return UINT32_MAX >> (EPD_BLOCK - rows); }
-
-/* Is a pixel of this value on black, and nothing drives it? */
-static inline bool ended_black(uint32_t value, const issue *with) {
-  if (value >= EPD_RING)
-    return value == EPD_REST_BLACK;
-  const uint32_t left = value > with->phase ? value - with->phase : value + EPD_RING - with->phase;
-  return left > s.in_flight;
-}
-
-/* The new values of four pixels sent to white. */
-static inline uint32_t to_white4(uint32_t old, uint32_t among, const issue *with) {
-  if (((old ^ REPEAT4(EPD_REST_BLACK)) & among) == 0u)
-    return with->from_rest;
-  if (old == REPEAT4(old & 0xffu))
-    return ended_black(old & 0xffu, with) ? with->from_rest : with->white;
-  uint32_t rest = 0;
-  for (unsigned shift = 0; shift < 32u; shift += 8u)
-    if ((among >> shift & 1u) != 0u && ended_black(old >> shift & 0xffu, with))
-      rest |= 0xffu << shift;
-  return (with->white & ~rest) | (with->from_rest & rest);
-}
 
 /* The core has no instruction for it, and the library's function is a call. */
 static inline uint32_t count_ones(uint32_t word) {
@@ -212,25 +202,37 @@ static inline uint32_t count_ones(uint32_t word) {
   return ((word + (word >> 4)) & 0x0f0f0f0fu) * 0x01010101u >> 24;
 }
 
-/* Write the pixels of `change`: none of them is at its rail or on the way. */
-static void EPD_FRAME_CODE(write_row)(uint8_t *line, uint32_t change, uint32_t fast,
-                                      const issue *with) {
-  while (change != 0u) {
-    const unsigned i = (unsigned)__builtin_ctz(change) & ~3u;
-    const uint32_t four = change >> i & 15u, white = four & fast >> i;
-    uint32_t *const word = (uint32_t *)(void *)(line + i);
-    const uint32_t old = *word;
-    uint32_t next = with->black;
-    if (white != 0u) {
-      const uint32_t among = spread4(white);
-      next = (next & ~among) | (to_white4(old, among, with) & among);
-    }
-    if (four != 15u) {
-      const uint32_t among = spread4(four);
-      next = (old & ~among) | (next & among);
-    }
-    *word = next;
-    change &= ~(15u << i);
+/* A thin stroke changes few bytes of a row. Write just those bytes, without
+ * reading and merging the adjacent, still-running tags in PSRAM. */
+static inline void write_tags(uint8_t *line, uint32_t bits, uint8_t tag) {
+  if (bits == UINT32_MAX) {
+    memset(line, tag, EPD_BLOCK);
+    return;
+  }
+  for (; bits != 0u; bits &= bits - 1u)
+    line[__builtin_ctz(bits)] = tag;
+}
+
+static inline void write_row(uint8_t *line, uint32_t change, uint32_t fast,
+                             uint32_t grays, uint32_t area, const issue *with) {
+  const uint32_t white = change & fast;
+  const uint32_t black = change & ~fast;
+  write_tags(line, black & area, (uint8_t)with->tags.black);
+  write_tags(line, black & ~area, (uint8_t)with->light);
+  /* On retry the row contains our own tags. Use the original gray mask. */
+  write_tags(line, white & ~grays, (uint8_t)with->tags.from_black);
+  write_tags(line, white & grays, (uint8_t)with->tags.white);
+}
+
+/* Most scrolling blocks use a single black tag and have no gray to erase.
+ * Keep the two masks and the two tags in registers throughout the block. */
+static void EPD_FRAME_CODE(write_rails)(uint8_t *base, uint32_t rows, const uint32_t *change,
+                                        const uint32_t *fast, uint8_t black, uint8_t white) {
+  for (; rows; rows &= rows - 1u) {
+    const unsigned row = (unsigned)__builtin_ctz(rows);
+    uint8_t *const line = base + row * EPD_WIDTH;
+    write_tags(line, change[row] & ~fast[row], black);
+    write_tags(line, change[row] & fast[row], white);
   }
 }
 
@@ -259,52 +261,73 @@ static inline bool at_rail4(uint32_t values) {
 }
 
 /* Drive the pixels of `change`, at least one, to the rails `fast` names. */
-static void EPD_FRAME_CODE(drive)(unsigned block, uint8_t *base, unsigned rows,
-                                  const uint32_t *change, const uint32_t *fast, unsigned delay) {
-  bool forced = false;
+static void EPD_FRAME_CODE(drive)(unsigned block, uint8_t *base,
+                                  const uint32_t *change, const uint32_t *fast,
+                                  const uint32_t *grays, unsigned delay,
+                                  const uint32_t *scroll_area, const changes *bits) {
   ++s.stats.blocks;
   for (;;) {
     issue with;
-    uint32_t to_black = 0, to_white = 0, rows_written = 0;
-    open_issue(&with, delay, forced);
-    for (unsigned row = 0; row < rows; ++row) {
-      if (change[row] == 0u)
-        continue;
-      write_row(base + row * EPD_WIDTH, change[row], fast[row], &with);
-      rows_written |= 1u << row;
-      to_white |= change[row] & fast[row];
-      to_black |= change[row] & ~fast[row];
-      if (!forced)
-        s.stats.changed += count_ones(change[row]);
+    open_issue(&with, delay, bits);
+    if (!grays && !(bits->black && bits->light)) {
+      write_rails(base, bits->rows, change, fast, (uint8_t)(bits->light ? with.light : with.tags.black),
+                  (uint8_t)with.tags.from_black);
+    } else {
+      for (uint32_t left = bits->rows; left; left &= left - 1u) {
+        const unsigned row = (unsigned)__builtin_ctz(left);
+        write_row(base + row * EPD_WIDTH, change[row], fast[row], grays ? grays[row] : 0u,
+                  scroll_area ? scroll_area[row] : UINT32_MAX, &with);
+      }
     }
     /* The earliest end in this write; a white drive with a pre-pulse ends
      * later, which costs one early visit of the retiring thread. */
-    uint32_t end = with.frame + (to_black != 0u ? s.wave.black : s.wave.white);
-    if (to_black != 0u && to_white != 0u && s.wave.white < s.wave.black)
-      end = with.frame + s.wave.white;
+    uint32_t length = s.wave.black + (!bits->black && with.light != with.tags.black);
+    if (!(bits->black | bits->light) || (bits->white && s.wave.white < length))
+      length = s.wave.white;
+    const uint32_t end = with.frame + length;
     if (s.tagged[block] == 0u || before(end, s.dmin[block]))
       s.dmin[block] = end;
-    s.tagged[block] |= rows_written;
-    epd_port_clean(base, EPD_WIDTH, rows_written);
+    s.tagged[block] |= bits->rows;
+    epd_port_clean(base, EPD_WIDTH, bits->rows);
     if (before(s.time, with.frame))
       break;
     /* The first frame began before the bytes were visible: some rows may
      * have missed it. Drive every pixel of this write again in full. */
     ++s.stats.late;
-    forced = true;
     delay = 0;
   }
 }
 
-unsigned EPD_FRAME_CODE(epd_stream_write)(unsigned block_column, unsigned block_row, const uint32_t *fast,
-                          const uint8_t *gray, bool converge, unsigned delay) {
+void epd_stream_update_begin(void) {
+  s.updating = true;
+  s.wake = false;
+}
+
+void epd_stream_update_end(void) {
+  s.updating = false;
+  if (s.wake)
+    epd_port_start();
+}
+
+static void wake_if_idle(bool start) {
+  if (start && s.updating)
+    s.wake = true;
+  else if (start)
+    epd_port_start();
+}
+
+unsigned EPD_FRAME_CODE(epd_stream_write_pending)(unsigned block_column, unsigned block_row,
+                                                  const uint32_t *fast, const uint8_t *gray,
+                                                  bool converge, unsigned delay,
+                                                  const uint32_t *keep, const uint32_t *scroll_area) {
   const unsigned block = block_row * EPD_BLOCK_COLUMNS + block_column;
   const unsigned first = epd_block_first_row(block_row);
   const unsigned rows = epd_block_row_count(block_row);
   uint8_t *const base = s.state + first * EPD_WIDTH + block_column * EPD_BLOCK;
   uint32_t *const target = s.target + first * EPD_BLOCK_COLUMNS + block_column;
-  uint32_t change[EPD_BLOCK];
-  uint32_t any = 0;
+  uint32_t change[EPD_BLOCK], gray_mask[EPD_BLOCK];
+  changes bits = {0};
+  uint32_t changed = 0;
   unsigned result = 0;
 
   if (delay > s.wave.delay_max)
@@ -314,8 +337,7 @@ unsigned EPD_FRAME_CODE(epd_stream_write)(unsigned block_column, unsigned block_
   for (unsigned row = 0; row < rows; ++row) {
     const uint32_t old = target[row * EPD_BLOCK_COLUMNS];
     change[row] = old ^ fast[row];
-    if (change[row] != 0u)
-      target[row * EPD_BLOCK_COLUMNS] = fast[row];
+    uint32_t off_rail = 0;
     if (grays) {
       const uint8_t *const line = base + row * EPD_WIDTH;
       for (unsigned i = 0; i < EPD_BLOCK; ++i) {
@@ -326,22 +348,48 @@ unsigned EPD_FRAME_CODE(epd_stream_write)(unsigned block_column, unsigned block_
         const uint8_t level = level_of(line[i]);
         if (level == 0xffu)
           continue;
-        if (level == gray[row * EPD_BLOCK + i])
+        off_rail |= 1u << i;
+        if (gray != NULL && level == gray[row * EPD_BLOCK + i])
           change[row] &= ~(1u << i);
         else
           change[row] |= 1u << i;
       }
+      gray_mask[row] = off_rail;
     }
-    any |= change[row];
+    uint32_t next = fast[row];
+    if (keep != NULL && !converge) {
+      const uint32_t deferred = epd_defer_white(old, next, keep[row], off_rail);
+      if (deferred != 0u) {
+        next &= ~deferred;
+        change[row] &= ~deferred;
+        result |= EPD_PENDING_WHITE;
+      }
+    }
+    if (old != next)
+      target[row * EPD_BLOCK_COLUMNS] = next;
+    if (change[row] == 0u)
+      continue;
+    bits.rows |= 1u << row;
+    changed += count_ones(change[row]);
+    const uint32_t black = change[row] & ~fast[row];
+    const uint32_t area = scroll_area ? scroll_area[row] : UINT32_MAX;
+    bits.black |= black & area;
+    bits.light |= black & ~area;
+    bits.white |= change[row] & fast[row];
   }
 
-  if (any != 0u) {
-    drive(block, base, rows, change, fast, delay);
+  if (bits.rows != 0u) {
+    s.stats.changed += changed;
+    drive(block, base, change, fast, grays ? gray_mask : NULL, delay, scroll_area, &bits);
     result |= EPD_WROTE;
   }
 
-  if (!grays && !converge) {
-    for (unsigned i = 0; gray != NULL && i < rows * EPD_BLOCK; i += 4u)
+  if (gray == NULL) {
+    /* A retained move supplies only rails. Every off-rail pixel above was
+     * sent to its rail, even if it had already started converging. */
+    s.flags[block] &= (uint8_t)~(GRAY | CODES);
+  } else if (!grays && !converge) {
+    for (unsigned i = 0; i < rows * EPD_BLOCK; i += 4u)
       if (between4(load4(gray + i))) {
         result |= EPD_WANTS_GRAY;
         break;
@@ -383,9 +431,13 @@ unsigned EPD_FRAME_CODE(epd_stream_write)(unsigned block_column, unsigned block_
   }
   const bool start = (result & EPD_WROTE) != 0u && !s.scanning;
   epd_port_unlock();
-  if (start)
-    epd_port_start();
+  wake_if_idle(start);
   return result;
+}
+
+unsigned epd_stream_write(unsigned block_column, unsigned block_row, const uint32_t *fast,
+                          const uint8_t *gray, bool converge, unsigned delay) {
+  return epd_stream_write_pending(block_column, block_row, fast, gray, converge, delay, NULL, NULL);
 }
 
 void EPD_FRAME_CODE(epd_stream_send)(unsigned block_column, unsigned block_row,
@@ -395,21 +447,29 @@ void EPD_FRAME_CODE(epd_stream_send)(unsigned block_column, unsigned block_row,
   const unsigned rows = epd_block_row_count(block_row);
   uint32_t *const target = s.target + first * EPD_BLOCK_COLUMNS + block_column;
   uint32_t turn[EPD_BLOCK];
-  uint32_t any = 0;
+  changes bits = {0};
+  uint32_t changed = 0;
 
   epd_port_lock();
   for (unsigned row = 0; row < rows; ++row) {
     uint32_t *const word = &target[row * EPD_BLOCK_COLUMNS];
     turn[row] = change[row] & (*word ^ fast[row]);
+    if (turn[row] == 0u)
+      continue;
     *word ^= turn[row];
-    any |= turn[row];
+    bits.rows |= 1u << row;
+    changed += count_ones(turn[row]);
+    bits.black |= turn[row] & ~fast[row];
+    bits.white |= turn[row] & fast[row];
   }
-  if (any != 0u)
-    drive(block, s.state + first * EPD_WIDTH + block_column * EPD_BLOCK, rows, turn, fast, 0);
-  const bool start = any != 0u && !s.scanning;
+  if (bits.rows != 0u) {
+    s.stats.changed += changed;
+    drive(block, s.state + first * EPD_WIDTH + block_column * EPD_BLOCK, turn, fast, NULL, 0,
+          NULL, &bits);
+  }
+  const bool start = bits.rows != 0u && !s.scanning;
   epd_port_unlock();
-  if (start)
-    epd_port_start();
+  wake_if_idle(start);
 }
 
 bool epd_stream_block_busy(unsigned block_column, unsigned block_row) {
@@ -428,15 +488,23 @@ bool epd_stream_quiet(void) {
 
 /* ---- Retiring ------------------------------------------------------------ */
 
-/* rest[tag] is the value of a tag at this ring time: itself while its drive
- * may still run, the rest value of its rail after that. */
-static void build_rest(uint8_t *rest, uint32_t phase) {
-  memset(rest, EPD_REST_BLACK, EPD_RING);
-  memset(rest + EPD_TAG_WHITE, EPD_REST_WHITE, EPD_RING);
+/* One lookup per pixel when retiring a block. Low byte: the replacement
+ * tag. Next byte: scans remaining, or 255 for a pixel that is not running.
+ * Bit 24: one completed drive for the stats. */
+#define REST_DONE (1u << 24)
+#define NOT_RUNNING 255u
+
+static void build_rest(uint32_t *rest, uint32_t phase) {
+  for (unsigned i = 0; i < EPD_RING; ++i) {
+    rest[i] = REST_DONE | (NOT_RUNNING << 8) | EPD_REST_BLACK;
+    rest[i + EPD_TAG_WHITE] = REST_DONE | (NOT_RUNNING << 8) | EPD_REST_WHITE;
+  }
+  for (unsigned i = EPD_CONVERGE; i < 256u; ++i)
+    rest[i] = (NOT_RUNNING << 8) | i;
   for (uint32_t left = 1; left <= s.in_flight; ++left) {
-    const uint32_t tag = ring(phase + left);
-    rest[tag] = (uint8_t)tag;
-    rest[EPD_TAG_WHITE + tag] = (uint8_t)(EPD_TAG_WHITE + tag);
+    const uint32_t tag = epd_phase(phase + left);
+    rest[tag] = (left << 8) | tag;
+    rest[EPD_TAG_WHITE + tag] = (left << 8) | (tag + EPD_TAG_WHITE);
   }
 }
 
@@ -447,54 +515,48 @@ static uint8_t *block_base(unsigned block, unsigned *rows) {
          block % EPD_BLOCK_COLUMNS * EPD_BLOCK;
 }
 
-static void EPD_FRAME_CODE(retire_block)(unsigned block, const uint8_t *rest, uint32_t time,
-                                         uint32_t phase) {
+static inline unsigned earlier(uint32_t a, uint32_t b) {
+  const unsigned left = a >> 8 & 255u, right = b >> 8 & 255u;
+  return left < right ? left : right;
+}
+
+static void EPD_FRAME_CODE(retire_block)(unsigned block, const uint32_t *rest, uint32_t time) {
   unsigned rows;
   uint8_t *const base = block_base(block, &rows);
-  uint32_t nearest = UINT32_MAX;
+  unsigned nearest = NOT_RUNNING, retired = 0;
   uint32_t wrote = 0;
   for (uint32_t left_rows = s.tagged[block]; left_rows != 0u; left_rows &= left_rows - 1u) {
     const unsigned row = (unsigned)__builtin_ctz(left_rows);
     uint32_t *words = (uint32_t *)(void *)(base + row * EPD_WIDTH);
-    bool runs = false;
+    unsigned soonest = NOT_RUNNING;
     for (unsigned group = 0; group < EPD_BLOCK / 4u; ++group, ++words) {
       const uint32_t old = *words;
       if (old == REPEAT4(EPD_REST_WHITE) || old == REPEAT4(EPD_REST_BLACK))
         continue;
-      /* Four pixels of one write are most often equal. */
-      const bool same = old == REPEAT4(old & 0xffu);
-      uint32_t next = 0;
-      for (unsigned shift = 0; shift < 32u; shift += 8u) {
-        uint32_t value = old >> shift & 0xffu;
-        if (value < EPD_CONVERGE) {
-          value = rest[value];
-          if (value < EPD_CONVERGE) {
-            const uint32_t end = value < EPD_RING ? value : value - EPD_TAG_WHITE;
-            const uint32_t left = end > phase ? end - phase : end + EPD_RING - phase;
-            runs = true;
-            if (left < nearest)
-              nearest = left;
-          } else {
-            s.stats.retired += same ? 4u : 1u;
-          }
-        }
-        if (same) {
-          next = REPEAT4(value);
-          break;
-        }
-        next |= value << shift;
-      }
+      const uint32_t a = rest[old & 255u], b = rest[old >> 8 & 255u];
+      const uint32_t c = rest[old >> 16 & 255u], d = rest[old >> 24];
+      const uint32_t next = (a & 255u) | ((b & 255u) << 8) | ((c & 255u) << 16) | (d << 24);
+      /* Bits 16..23 are clear, so the sum cannot carry into the count. */
+      retired += (a + b + c + d) >> 24;
+      const unsigned ab = earlier(a, b), cd = earlier(c, d);
+      if (ab < soonest)
+        soonest = ab;
+      if (cd < soonest)
+        soonest = cd;
       if (next != old) {
         *words = next;
         wrote |= 1u << row;
       }
     }
-    if (!runs)
+    if (soonest < nearest)
+      nearest = soonest;
+    if (soonest == NOT_RUNNING)
       s.tagged[block] &= ~(1u << row);
   }
   if (wrote != 0u)
     epd_port_clean(base, EPD_WIDTH, wrote);
-  if (nearest != UINT32_MAX)
+  s.stats.retired += retired;
+  if (nearest != NOT_RUNNING)
     s.dmin[block] = time + nearest;
 }
 
@@ -515,7 +577,7 @@ static void settle_codes(unsigned block) {
 #define RETIRE_RUN 8u
 
 bool epd_stream_retire(unsigned budget) {
-  static uint8_t rest[EPD_CONVERGE];
+  static uint32_t rest[256];
   uint32_t rest_phase = UINT32_MAX;
   unsigned looked = 0;
   bool remain = false;
@@ -543,7 +605,7 @@ bool epd_stream_retire(unsigned budget) {
         --budget;
       }
       if (s.tagged[block] != 0u && !before(time, s.dmin[block] + late)) {
-        retire_block(block, rest, time, phase);
+        retire_block(block, rest, time);
         ++run;
         --budget;
       }
@@ -634,7 +696,6 @@ void epd_stream_from_pairs(void) {
 
 void epd_stream_init(const epd_stream_wave *wave, uint8_t *state, uint32_t *target,
                      uint8_t gray) {
-  const uint32_t full = (uint32_t)wave->white + wave->pre;
   const epd_stream_stats stats = s.stats;
   const uint32_t time = s.time, phase = s.phase;
   memset(&s, 0, sizeof(s));
@@ -643,6 +704,7 @@ void epd_stream_init(const epd_stream_wave *wave, uint8_t *state, uint32_t *targ
   s.phase = phase;
   s.deadline = time;
   s.wave = *wave;
+  const uint32_t full = (uint32_t)wave->white + wave->pre;
   s.in_flight = (wave->black > full ? wave->black : full) + wave->delay_max + 1u;
   s.retire_window = EPD_RING - s.in_flight - 3u;
   /* The rest of the window is for the budget of a full screen. */

@@ -36,6 +36,18 @@ static JSValue milliseconds(JSContext *js, JSValueConst self, int argc, JSValueC
   return JS_NewFloat64(js, (double)rt_tick_get() * 1000.0 / RT_TICK_PER_SECOND);
 }
 
+static JSValue scroll_interval(JSContext *js, JSValueConst self, int argc,
+                               JSValueConst *argv) {
+  (void)self;
+  int32_t ms = 0;
+  if (argc > 0 && JS_ToInt32(js, &ms, argv[0]) != 0)
+    return JS_EXCEPTION;
+  if (ms < 0 || ms > 1000)
+    return JS_ThrowRangeError(js, "scrollInterval takes 0 to 1000 milliseconds");
+  epd_display_scroll_interval((uint32_t)ms, argc > 1 && JS_ToBool(js, argv[1]));
+  return JS_UNDEFINED;
+}
+
 void epd_controls_guest_ready(void *context, struct JSContext *js) {
   (void)context;
   JSValue global = JS_GetGlobalObject(js);
@@ -46,6 +58,8 @@ void epd_controls_guest_ready(void *context, struct JSContext *js) {
                         JS_NewCFunction(js, frontlight, "frontlight", 2)) < 0 ||
       JS_SetPropertyStr(js, controls, "milliseconds",
                         JS_NewCFunction(js, milliseconds, "milliseconds", 0)) < 0 ||
+      JS_SetPropertyStr(js, controls, "scrollInterval",
+                        JS_NewCFunction(js, scroll_interval, "scrollInterval", 2)) < 0 ||
       JS_SetPropertyStr(js, controls, "refresh", JS_NewCFunction(js, refresh, "refresh", 0)) < 0 ||
       JS_SetPropertyStr(js, global, "epaper", controls) < 0;
   if (status)

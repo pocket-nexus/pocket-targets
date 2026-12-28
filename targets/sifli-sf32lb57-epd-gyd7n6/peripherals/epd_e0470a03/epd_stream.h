@@ -76,6 +76,7 @@ typedef struct {
 #define EPD_WROTE 1u        /* at least one pixel changed its drive */
 #define EPD_WANTS_GRAY 2u   /* a pixel is not at its gray level */
 #define EPD_CONVERGING 4u   /* a pixel took a convergence code */
+#define EPD_PENDING_WHITE 8u /* some black pixels await confirmation before erasure */
 
 /* `state` holds EPD_PIXELS bytes the LCD controller reads, `target` one bit
  * per pixel (1 is white) in EPD_HEIGHT * EPD_BLOCK_COLUMNS words. Every pixel
@@ -102,13 +103,28 @@ static inline unsigned epd_block_row_count(unsigned block_row) {
 unsigned epd_stream_write(unsigned block_column, unsigned block_row, const uint32_t *fast,
                           const uint8_t *gray, bool converge, unsigned delay);
 
-/* May the block hold pixels at rest between the rails? If not, and without
- * `converge`, `gray` is not read and may be NULL. The caller then knows from its
- * own pixels whether the block wants gray. */
+/* As above, but defer erasing the previous drawing's black area bits in
+ * `keep` (one word per row). Gray and convergence bypass the wait. If the
+ * result includes EPD_PENDING_WHITE, submit the next drawing or confirm the
+ * unchanged block's white bits with epd_stream_send at the next presentation.
+ * For lighter scrolling text pass the moving block's area mask in `scroll_area`.
+ * Only new black bits outside the mask are eligible. NULL keeps normal timing. */
+unsigned epd_stream_write_pending(unsigned block_column, unsigned block_row, const uint32_t *fast,
+                                  const uint8_t *gray, bool converge, unsigned delay,
+                                  const uint32_t *keep, const uint32_t *scroll_area);
+
+/* An idle panel starts after the last block of a presentation. */
+void epd_stream_update_begin(void);
+void epd_stream_update_end(void);
+
+/* May the block hold gray levels or codes? Without convergence, passing NULL
+ * for `gray` requests rails only, replacing any old grays with the fast bits.
+ * The caller tracks which blocks need their gray levels restored later. */
 bool epd_stream_has_gray(unsigned block_column, unsigned block_row);
 
 /* Send only the pixels of `change`, in the format of `fast`, to the rails `fast`
- * names. None of them may rest between the rails or converge. */
+ * names. Only bits differing from their targets are written. Those pixels
+ * may not rest between the rails or converge. */
 void epd_stream_send(unsigned block_column, unsigned block_row, const uint32_t *change,
                      const uint32_t *fast);
 

@@ -40,7 +40,7 @@ void epd_page_init(epd_page *page);
 void epd_page_put(unsigned strip, unsigned column, const uint32_t rails[EPD_PAGE_SIDE],
                   const uint32_t area[EPD_PAGE_SIDE], unsigned flags);
 void epd_page_put_white(unsigned strip, unsigned column);
-/* Its pixels. Returns its flags. */
+/* Its pixels. Returns its flags. Pass NULL for area to copy only the rails. */
 unsigned epd_page_get(unsigned strip, unsigned column, uint32_t rails[EPD_PAGE_SIDE],
                       uint32_t area[EPD_PAGE_SIDE]);
 
@@ -60,3 +60,7 @@ typedef struct {
  * disjoint rectangles. Use spare rectangles to skip empty columns. */
 unsigned epd_page_cover(const uint32_t blocks[EPD_PAGE_STRIPS], epd_page_box *boxes,
                         unsigned capacity);
+
+/* Remove incomplete groups of adjacent blocks from the set ready for gray.
+ * Returns true when at least one whole group remains. */
+bool epd_page_still(const uint32_t wants[EPD_PAGE_STRIPS], uint32_t ready[EPD_PAGE_STRIPS]);

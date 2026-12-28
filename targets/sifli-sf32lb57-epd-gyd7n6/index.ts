@@ -29,7 +29,6 @@ export const sifliSf32lb57EpdGyd7n6Host = defineNativeModule({
     sources: [
       "host/epd_blit.c",
       "host/epd_display.c",
-      "host/epd_hold.c",
       "host/epd_page.c",
       "host/epd_tone.c",
     ],

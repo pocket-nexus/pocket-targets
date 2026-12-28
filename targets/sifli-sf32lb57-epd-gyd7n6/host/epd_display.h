@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* PocketJS display output for the E0470A03 panel: 684x1216 portrait pixels in
- * Gray8Class. A change is driven to black or white within a scan frame; a block
- * that has been still for a second then converges to its 16-level gray.
+ * Gray8Class. New black and text erasure start at once. The next presentation
+ * confirms area erasures. Still blocks converge to their 16-level grays.
  *
  *   epd_display_init();
  *   for (;;) {
@@ -44,8 +44,11 @@ typedef struct {
 bool epd_display_init(void);
 /* False while the panel clears itself or runs a full refresh. */
 bool epd_display_ready(void);
-/* After each present: starts the convergence the present prepared, and a full
- * refresh when ghosting has built up and the screen is still. */
+/* Minimum spacing and lighter moving strokes for vertical moves. Both off by default. */
+void epd_display_scroll_interval(uint32_t ms, bool light_text);
+/* Call even for a presentation with no damage to confirm pending erasures.
+ * Commits the strips and moves, starts any prepared convergence and requests
+ * a full refresh when ghosting has built up and the screen is still. */
 void epd_display_presented(void);
 /* Drive every pixel through the panel's full waveform, about 0.6 s, as soon as
  * the running changes end. */
