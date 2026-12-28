@@ -1,0 +1,813 @@
+diff --git a/contracts/generated/pocket_spec.h b/contracts/generated/pocket_spec.h
+index 4eaeed9..0299481 100644
+--- a/contracts/generated/pocket_spec.h
++++ b/contracts/generated/pocket_spec.h
+@@ -112,5 +112,6 @@
+ #define POCKET_OP_capturedTexts 61U
+ #define POCKET_OP_setHover 62U
+ #define POCKET_OP_layoutOf 63U
++#define POCKET_OP_setPoints 65U
+ 
+ #endif
+diff --git a/contracts/spec/spec.ts b/contracts/spec/spec.ts
+index c7a8457..6c10b93 100644
+--- a/contracts/spec/spec.ts
++++ b/contracts/spec/spec.ts
+@@ -296,6 +296,11 @@ export const OP = {
+   layoutOf: 63, //        (id) -> bytes: the node's rounded layout box as four
+   //                      LE f32 (x, y relative to the parent, w, h) after
+   //                      settling pending layout; empty for a missing node.
++  setPoints: 65, //      (id, atlas: font slot, records: u8[]) — draw cells of a
++  //                      font atlas at explicit positions on the node, as one
++  //                      GLYPH_RUN in its text color. 8 bytes per point:
++  //                      x i16, y i16 (px from the node's top-left corner to
++  //                      the cell's), cell u16, 0 u16. Empty records clear.
+ } as const;
+ 
+ // ---------------------------------------------------------------------------
+diff --git a/contracts/spec/ui-ops.ts b/contracts/spec/ui-ops.ts
+index 104b535..b743838 100644
+--- a/contracts/spec/ui-ops.ts
++++ b/contracts/spec/ui-ops.ts
+@@ -171,6 +171,9 @@ export const UI_OPS = [
+   core("capturedTexts", [arg("surface", "u32")], "string", "ui.captured_texts(a0)"),
+   core("setHover", [arg("idOr0", "i32")], "none", "ui.set_hover(a0)"),
+   core("layoutOf", [arg("id", "i32")], "bytes", "ui.layout_rect_bytes(a0)"),
++  core("setPoints",
++    [arg("id", "i32"), arg("atlas", "u32"), arg("records", "bytes")],
++    "none", "ui.set_points(a0, a1, a2)"),
+   privateHook("__dbgActive", [], "boolean"),
+   privateHook("__dbgConnected", [], "boolean"),
+   privateHook("__dbgPoll", [], "optionalString"),
+@@ -186,7 +189,7 @@ export const UI_BINDING_PROFILES = {
+   idf: { missingNumbers: "zero", nonnegative: "uint32", strings: "strict", buffers: "uint8Array" },
+ } as const;
+ 
+-export const UI_IDF_OPS = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,24,25,26,27,28,29,39,40,41,42,43] as const;
++export const UI_IDF_OPS = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,24,25,26,27,28,29,39,40,41,42,43,65] as const;
+ 
+ export function validateUiOps(): void {
+   const names = new Set<string>(), ids = new Set<number>();
+diff --git a/engine/core/src/draw.rs b/engine/core/src/draw.rs
+index 400baf6..e326a16 100644
+--- a/engine/core/src/draw.rs
++++ b/engine/core/src/draw.rs
+@@ -1758,6 +1758,10 @@ impl<'a> Walker<'a> {
+             scissored = true;
+         }
+ 
++        if let Some(points) = &node.points {
++            self.emit_points(dl, points, &world, scale_alpha(r.text_color, op), &child_clip);
++        }
++
+         if r.perspective > 0.0 {
+             // 3D context root: the subtree composes 3x4 matrices, projects
+             // through r.perspective about this node's center and painter-sorts.
+@@ -4218,6 +4222,68 @@ impl<'a> Walker<'a> {
+         self.paint_cache.layouts = layouts;
+     }
+ 
++    /// Emit a node's points as one GLYPH_RUN. Cells stay axis-aligned and
++    /// keep their size; the transform moves only their positions. The rules
++    /// for cells at the edges are those of a baked text run.
++    fn emit_points(
++        &self,
++        dl: &mut DrawList,
++        points: &crate::tree::Points,
++        world: &Affine,
++        color: u32,
++        clip: &Clip,
++    ) {
++        let Some(atlas) = self.fonts.atlas(points.slot) else {
++            return;
++        };
++        if alpha(color) == 0 || clip.is_empty() {
++            return;
++        }
++        let (cell_w, cell_h) = (atlas.cell_w as i32, atlas.cell_h as i32);
++        let (screen_w, screen_h) = (self.screen.0 as i32, self.screen.1 as i32);
++        // Clips lie within the viewport, so truncation rounds down.
++        let (left, top) = (clip.x0 as i32, clip.y0 as i32);
++        let (right, bottom) = (ceilf(clip.x1) as i32, ceilf(clip.y1) as i32);
++        let translated = world.a == 1.0 && world.b == 0.0 && world.c == 0.0 && world.d == 1.0;
++        let (ox, oy) = world.apply(0.0, 0.0);
++        let (ox, oy) = (roundf(ox) as i32, roundf(oy) as i32);
++        let start = dl.words.len();
++        dl.words.reserve(3 + points.words.len());
++        dl.words.push(spec::draw_op::GLYPH_RUN);
++        dl.words.push(0); // patched below: slot | count << 16
++        dl.words.push(color);
++        let mut n: u32 = 0;
++        for point in points.words.as_chunks::<2>().0 {
++            let (px, py) = (point[0] as i16 as i32, (point[0] >> 16) as i16 as i32);
++            let (x, y) = if translated {
++                (ox + px, oy + py)
++            } else {
++                let (x, y) = world.apply(px as f32, py as f32);
++                (roundf(x) as i32, roundf(y) as i32)
++            };
++            if x < 0 || y < 0 || x > screen_w || y > screen_h {
++                continue;
++            }
++            if x + cell_w <= left || x >= right || y + cell_h <= top || y >= bottom {
++                continue;
++            }
++            if point[1] >= atlas.glyph_count as u32 {
++                continue;
++            }
++            if n == u16::MAX as u32 {
++                break;
++            }
++            dl.words.push(x as u32 | (y as u32) << 16);
++            dl.words.push(point[1]);
++            n += 1;
++        }
++        if n == 0 {
++            dl.words.truncate(start);
++        } else {
++            dl.words[start + 1] = points.slot as u32 | n << 16;
++        }
++    }
++
+     /// Emit one TEXT_RUN (native text path; format in spec.ts): header words
+     /// plus the run string's UTF-8 bytes packed into the stream — the words
+     /// alone are the complete pixel truth. The origin is f32 and may sit
+diff --git a/engine/core/src/lib.rs b/engine/core/src/lib.rs
+index fd31d75..95fd149 100644
+--- a/engine/core/src/lib.rs
++++ b/engine/core/src/lib.rs
+@@ -1747,6 +1747,43 @@ impl Ui {
+         node.sprite_start = frame;
+     }
+ 
++    /// Draw cells of the font atlas in `atlas` at explicit positions on a
++    /// node, in place of the points it had. `records` holds 8 bytes per point:
++    /// x and y as LE i16, logical pixels from the node's top-left corner to
++    /// the cell's, then the cell index as LE u16 and two zero bytes. Cells
++    /// paint in the node's text color, above its box and below its children;
++    /// the node's own overflow-hidden clips them. A text node draws none.
++    /// Empty `records` remove the points; an atlas slot out of range or a
++    /// stale id changes nothing.
++    pub fn set_points(&mut self, id: i32, atlas: u32, records: &[u8]) {
++        let Some(slot) = self.tree.resolve(id) else {
++            return;
++        };
++        if atlas as usize >= spec::MAX_FONT_SLOTS {
++            return;
++        }
++        let points = &mut self.tree.slots[slot as usize].points;
++        let records = records.as_chunks::<8>().0;
++        if records.is_empty() {
++            *points = None;
++            return;
++        }
++        // The buffer stays with the node: a frame loop rewrites it in place.
++        let points = points.get_or_insert_with(|| {
++            alloc::boxed::Box::new(tree::Points {
++                slot: 0,
++                words: Vec::new(),
++            })
++        });
++        points.slot = atlas as u8;
++        points.words.clear();
++        points.words.reserve_exact(records.len() * 2);
++        for r in records {
++            points.words.push(u32::from_le_bytes([r[0], r[1], r[2], r[3]]));
++            points.words.push(u16::from_le_bytes([r[4], r[5]]) as u32);
++        }
++    }
++
+     /// Parse a styles.bin blob (spec.ts STYLE TABLE format). Replaces the
+     /// current table. Returns false on bad magic/version.
+     pub fn load_styles(&mut self, bytes: &[u8]) -> bool {
+diff --git a/engine/core/src/tests.rs b/engine/core/src/tests.rs
+index cfe0a16..ed0db01 100644
+--- a/engine/core/src/tests.rs
++++ b/engine/core/src/tests.rs
+@@ -6346,3 +6346,203 @@ fn procedural_masks_use_t8_and_evict_when_unused_under_budget() {
+         "evicting an unused mask bumps raster_revision so backend caches drop stale handles"
+     );
+ }
++
++// ---- points -------------------------------------------------------------------
++
++/// A `cells`-glyph atlas of `w` x `h` cells in `slot`.
++fn point_atlas(slot: u8, cells: u16, w: u8, h: u8) -> Vec<u8> {
++    let mut blob = Vec::new();
++    blob.extend_from_slice(&spec::font_atlas::MAGIC.to_le_bytes());
++    blob.extend_from_slice(&spec::font_atlas::VERSION.to_le_bytes());
++    blob.extend_from_slice(&cells.to_le_bytes());
++    blob.extend_from_slice(&[w, h, h, h, slot, 0, 1, h]);
++    for cell in 0..cells {
++        blob.extend_from_slice(&(0xf0000 + cell as u32).to_le_bytes());
++        blob.extend_from_slice(&cell.to_le_bytes());
++        blob.extend_from_slice(&[w, 0]);
++    }
++    blob.resize(blob.len() + cells as usize * w as usize * h as usize, 0xff);
++    blob
++}
++
++fn point_records(points: &[(i16, i16, u16)]) -> Vec<u8> {
++    points
++        .iter()
++        .flat_map(|&(x, y, cell)| {
++            let mut record = [0u8; 8];
++            record[0..2].copy_from_slice(&x.to_le_bytes());
++            record[2..4].copy_from_slice(&y.to_le_bytes());
++            record[4..6].copy_from_slice(&cell.to_le_bytes());
++            record
++        })
++        .collect()
++}
++
++/// The slot, color and `(x, y, cell)` of every glyph run.
++fn point_runs(words: &[u32]) -> Vec<(u8, u32, Vec<(i32, i32, u32)>)> {
++    validate_drawlist(words);
++    let mut runs = Vec::new();
++    let mut i = 0;
++    while i < words.len() {
++        match words[i] {
++            spec::draw_op::RECT => i += 4,
++            spec::draw_op::SCISSOR => i += 3,
++            spec::draw_op::SCISSOR_POP => i += 1,
++            spec::draw_op::GLYPH_RUN => {
++                let n = (words[i + 1] >> 16) as usize;
++                let cells = words[i + 3..i + 3 + 2 * n]
++                    .chunks(2)
++                    .map(|pair| {
++                        let (x, y) = decode_xy(pair[0]);
++                        (x, y, pair[1])
++                    })
++                    .collect();
++                runs.push((words[i + 1] as u8, words[i + 2], cells));
++                i += 3 + 2 * n;
++            }
++            other => panic!("unexpected op {other}"),
++        }
++    }
++    runs
++}
++
++/// A view at (20, 30) of 100 x 80 with text color 0xff112233 and an 8 x 8
++/// atlas of four cells in slot 40.
++fn point_view(ui: &mut Ui) -> i32 {
++    assert!(ui.load_font_atlas(&point_atlas(40, 4, 8, 8)));
++    let view = ui.create_node(spec::NodeType::View as u8);
++    ui.insert_before(1, view, 0);
++    for (prop, value) in [
++        (spec::prop::POS_TYPE, spec::PosType::Absolute as u32 as f64),
++        (spec::prop::INSET_L, 20.0),
++        (spec::prop::INSET_T, 30.0),
++        (spec::prop::WIDTH, 100.0),
++        (spec::prop::HEIGHT, 80.0),
++        (spec::prop::TEXT_COLOR, 0xff112233u32 as f64),
++    ] {
++        ui.set_prop(view, prop, value);
++    }
++    view
++}
++
++#[test]
++fn points_draw_as_one_glyph_run_at_the_node() {
++    let mut ui = Ui::new();
++    let view = point_view(&mut ui);
++    ui.set_points(view, 40, &point_records(&[(0, 0, 1), (50, 7, 3), (-5, -6, 0)]));
++    ui.tick();
++    assert_eq!(
++        point_runs(&ui.draw().words),
++        [(40, 0xff112233, alloc::vec![(20, 30, 1), (70, 37, 3), (15, 24, 0)])]
++    );
++}
++
++#[test]
++fn points_are_replaced_and_cleared() {
++    let mut ui = Ui::new();
++    let view = point_view(&mut ui);
++    ui.set_points(view, 40, &point_records(&[(0, 0, 1), (9, 9, 1)]));
++    ui.set_points(view, 40, &point_records(&[(1, 2, 2)]));
++    ui.tick();
++    assert_eq!(point_runs(&ui.draw().words)[0].2, [(21, 32, 2)]);
++    // A slot out of range changes nothing.
++    ui.set_points(view, 64, &point_records(&[(5, 5, 2)]));
++    assert_eq!(point_runs(&ui.draw().words)[0].2, [(21, 32, 2)]);
++    ui.set_points(view, 40, &[]);
++    assert!(point_runs(&ui.draw().words).is_empty());
++}
++
++#[test]
++fn points_drop_cells_outside_the_screen_the_clip_and_the_atlas() {
++    let mut ui = Ui::new();
++    let view = point_view(&mut ui);
++    let off = [
++        (-21, 0, 1),             // left of the screen
++        (0, -31, 1),             // above it
++        (i16::MAX, i16::MAX, 1), // past its far corner
++        (0, 0, 4),               // no such cell
++    ];
++    ui.set_points(view, 40, &point_records(&off));
++    ui.tick();
++    assert!(point_runs(&ui.draw().words).is_empty());
++
++    // Under an overflow-hidden parent, a cell that touches the clip stays and
++    // the scissor cuts it; one outside is dropped.
++    let parent = ui.create_node(spec::NodeType::View as u8);
++    ui.insert_before(1, parent, 0);
++    for (prop, value) in [
++        (spec::prop::POS_TYPE, spec::PosType::Absolute as u32 as f64),
++        (spec::prop::INSET_L, 0.0),
++        (spec::prop::INSET_T, 0.0),
++        (spec::prop::WIDTH, 60.0),
++        (spec::prop::HEIGHT, 60.0),
++        (spec::prop::OVERFLOW, spec::Overflow::Hidden as u32 as f64),
++    ] {
++        ui.set_prop(parent, prop, value);
++    }
++    ui.insert_before(parent, view, 0);
++    ui.set_points(view, 40, &point_records(&[(39, 0, 1), (40, 0, 1), (0, 29, 2), (0, 30, 2)]));
++    ui.tick();
++    assert_eq!(point_runs(&ui.draw().words)[0].2, [(59, 30, 1), (20, 59, 2)]);
++}
++
++#[test]
++fn points_follow_the_transform_and_opacity_of_the_node() {
++    let mut ui = Ui::new();
++    let view = point_view(&mut ui);
++    ui.set_points(view, 40, &point_records(&[(0, 0, 1), (100, 80, 1)]));
++    ui.set_prop(view, spec::prop::SCALE, 0.5);
++    ui.set_prop(view, spec::prop::OPACITY, 0.5);
++    ui.tick();
++    let runs = point_runs(&ui.draw().words);
++    // Scaled about the center (70, 70); the cells keep their size.
++    assert_eq!(runs[0].2, [(45, 50, 1), (95, 90, 1)]);
++    assert_eq!(runs[0].1 & 0xff_ffff, 0x112233);
++    assert!((0x7f..=0x80).contains(&(runs[0].1 >> 24)));
++
++    ui.set_prop(view, spec::prop::OPACITY, 0.0);
++    assert!(point_runs(&ui.draw().words).is_empty());
++}
++
++#[test]
++fn a_reused_node_starts_without_points() {
++    let mut ui = Ui::new();
++    let view = point_view(&mut ui);
++    ui.set_points(view, 40, &point_records(&[(0, 0, 1)]));
++    ui.destroy_node(view);
++    point_view(&mut ui);
++    // A stale id reaches no node.
++    ui.set_points(view, 40, &point_records(&[(0, 0, 1)]));
++    ui.tick();
++    assert!(point_runs(&ui.draw().words).is_empty());
++}
++
++#[test]
++fn points_clip_to_their_own_overflow_hidden_and_reach_past_an_open_box() {
++    let mut ui = Ui::new();
++    let view = point_view(&mut ui);
++    // 100 x 80 at (20, 30): one cell inside, one past the right edge.
++    let records = point_records(&[(10, 10, 1), (120, 10, 1)]);
++    ui.set_points(view, 40, &records);
++    ui.tick();
++    assert_eq!(point_runs(&ui.draw().words)[0].2.len(), 2);
++    ui.set_prop(view, spec::prop::OVERFLOW, spec::Overflow::Hidden as u32 as f64);
++    ui.tick();
++    let words = ui.draw().words.clone();
++    assert_eq!(point_runs(&words)[0].2, [(30, 40, 1)]);
++    assert!(words.windows(2).any(|w| w[0] == spec::draw_op::SCISSOR && decode_xy(w[1]) == (20, 30)));
++}
++
++#[test]
++fn points_of_a_view_off_the_screen_draw_where_they_reach_it() {
++    let mut ui = Ui::new();
++    let view = point_view(&mut ui);
++    ui.set_prop(view, spec::prop::INSET_L, -300.0);
++    ui.tick();
++    assert!(point_runs(&ui.draw().words).is_empty());
++    // The box stays off the screen; the point is on it.
++    ui.set_points(view, 40, &point_records(&[(350, 0, 1)]));
++    assert_eq!(point_runs(&ui.draw().words)[0].2, [(50, 30, 1)]);
++    ui.set_points(view, 40, &point_records(&[(360, 0, 1)]));
++    assert_eq!(point_runs(&ui.draw().words)[0].2, [(60, 30, 1)]);
++}
+diff --git a/engine/core/src/tree.rs b/engine/core/src/tree.rs
+index 4dc35af..3e0ff9e 100644
+--- a/engine/core/src/tree.rs
++++ b/engine/core/src/tree.rs
+@@ -6,6 +6,7 @@
+ //! means "no node"); slot 1 is the pre-created root (`spec::ROOT_ID`), a
+ //! full-screen flex column expressed through its dynamic overrides.
+ 
++use alloc::boxed::Box;
+ use alloc::string::String;
+ use alloc::vec::Vec;
+ 
+@@ -90,6 +91,8 @@ pub struct Node {
+     /// plays from frame 0 the moment the node is displayed, and is a pure
+     /// function of (Ui.frame - sprite_start), so goldens stay byte-exact.
+     pub sprite_start: u64,
++    /// Atlas cells drawn at explicit positions (`Ui::set_points`).
++    pub points: Option<Box<Points>>,
+     pub focused: bool,
+     pub active: bool,
+     /// Under the pointer, or an ancestor of the node under it (`hover:`).
+@@ -112,6 +115,13 @@ pub struct Node {
+     pub text_native: bool,
+ }
+ 
++/// Cells of one font-atlas slot at positions relative to the node's box.
++pub struct Points {
++    pub slot: u8,
++    /// `xy, cell` word pairs, packed as a GLYPH_RUN packs its glyphs.
++    pub words: Vec<u32>,
++}
++
+ impl Node {
+     fn empty(generation: u32) -> Node {
+         Node {
+@@ -131,6 +141,7 @@ impl Node {
+             sprite_cols: 0,
+             sprite_step: 0,
+             sprite_start: 0,
++            points: None,
+             focused: false,
+             active: false,
+             hovered: false,
+diff --git a/engine/core/tests/motion.rs b/engine/core/tests/motion.rs
+index 060de7a..58851a7 100644
+--- a/engine/core/tests/motion.rs
++++ b/engine/core/tests/motion.rs
+@@ -220,3 +220,43 @@ fn a_texture_overwritten_in_place_repaints_only_its_quad_exactly() {
+     }
+     assert_eq!(partial, 3);
+ }
++
++#[test]
++fn moving_points_repaint_exactly() {
++    const CELL: usize = 6;
++    let mut ui = screen();
++    // Four cells of rising coverage in slot 40, laid out as a font atlas.
++    let mut atlas = Vec::new();
++    atlas.extend_from_slice(&spec::font_atlas::MAGIC.to_le_bytes());
++    atlas.extend_from_slice(&spec::font_atlas::VERSION.to_le_bytes());
++    atlas.extend_from_slice(&4u16.to_le_bytes());
++    atlas.extend_from_slice(&[CELL as u8, CELL as u8, CELL as u8, CELL as u8, 40, 0, 1, CELL as u8]);
++    for cell in 0..4u16 {
++        atlas.extend_from_slice(&(0xf0000 + cell as u32).to_le_bytes());
++        atlas.extend_from_slice(&cell.to_le_bytes());
++        atlas.extend_from_slice(&[CELL as u8, 0]);
++    }
++    for cell in 0..4usize {
++        atlas.extend((0..CELL * CELL).map(|i| ((cell + 1) * 7 * (i % 9 + 1)) as u8));
++    }
++    assert!(ui.load_font_atlas(&atlas));
++
++    let behind = boxed(&mut ui, spec::ROOT_ID, 0.0, 0.0, W as f64, H as f64);
++    gradient(&mut ui, behind, abgr(10, 60, 220, 255), abgr(90, 20, 40, 255));
++    let field = boxed(&mut ui, spec::ROOT_ID, 0.0, 0.0, W as f64, H as f64);
++    ui.set_prop(field, spec::prop::TEXT_COLOR, abgr(255, 240, 200, 220));
++    play(&mut ui, 24, |ui, frame| {
++        // The count changes too, and some points leave the screen.
++        let mut records = Vec::new();
++        for i in 0..20 + frame % 5 {
++            let angle = i as f32 * 0.7 + frame as f32 * 0.11;
++            let x = (60.0 + angle.cos() * (20.0 + i as f32 * 2.5)) as i16;
++            let y = (40.0 + angle.sin() * (10.0 + i as f32 * 2.0)) as i16;
++            records.extend_from_slice(&x.to_le_bytes());
++            records.extend_from_slice(&y.to_le_bytes());
++            records.extend_from_slice(&((i + frame) as u16 % 4).to_le_bytes());
++            records.extend_from_slice(&[0, 0]);
++        }
++        ui.set_points(field, 40, if frame == 20 { &[] } else { &records });
++    });
++}
+diff --git a/engine/guest-quickjs/src/generated_ops.h b/engine/guest-quickjs/src/generated_ops.h
+index 2cf91af..4d34b07 100644
+--- a/engine/guest-quickjs/src/generated_ops.h
++++ b/engine/guest-quickjs/src/generated_ops.h
+@@ -69,5 +69,6 @@ static const pocket_ui_op_descriptor pocket_ui_ops[] = {
+   { 61, "capturedTexts", 1, PJS_RESULT_STRING, 0, { { PJS_ARG_U32, 0 } } },
+   { 62, "setHover", 1, PJS_RESULT_NONE, 0, { { PJS_ARG_I32, 0 } } },
+   { 63, "layoutOf", 1, PJS_RESULT_BYTES, 0, { { PJS_ARG_I32, 0 } } },
++  { 65, "setPoints", 3, PJS_RESULT_NONE, 1, { { PJS_ARG_I32, 0 }, { PJS_ARG_U32, 0 }, { PJS_ARG_BYTES, 0 } } },
+ };
+ #define POCKET_UI_OP_COUNT (sizeof(pocket_ui_ops)/sizeof(pocket_ui_ops[0]))
+diff --git a/engine/guest-web/src/ui-descriptors.js b/engine/guest-web/src/ui-descriptors.js
+index 5bc13ae..d0330e3 100644
+--- a/engine/guest-web/src/ui-descriptors.js
++++ b/engine/guest-web/src/ui-descriptors.js
+@@ -1,3 +1,3 @@
+ // Generated by tools/guest-web-bindings.ts. Do not edit.
+ export const POCKET_BINDING_GENERATION = 12;
+-export const UI_DESCRIPTORS = [{"id":1,"name":"createNode","args":[{"name":"type","kind":"u32"}],"result":"integer"},{"id":2,"name":"destroyNode","args":[{"name":"id","kind":"i32"}],"result":"none"},{"id":3,"name":"insertBefore","args":[{"name":"parent","kind":"i32"},{"name":"child","kind":"i32"},{"name":"anchorOr0","kind":"i32"}],"result":"none"},{"id":4,"name":"removeChild","args":[{"name":"parent","kind":"i32"},{"name":"child","kind":"i32"}],"result":"none"},{"id":5,"name":"setStyle","args":[{"name":"id","kind":"i32"},{"name":"styleId","kind":"i32"}],"result":"none"},{"id":6,"name":"setProp","args":[{"name":"id","kind":"i32"},{"name":"propId","kind":"u32"},{"name":"value","kind":"real"}],"result":"none"},{"id":7,"name":"setText","args":[{"name":"id","kind":"i32"},{"name":"str","kind":"string"}],"result":"none"},{"id":8,"name":"replaceText","args":[{"name":"id","kind":"i32"},{"name":"str","kind":"string"}],"result":"none"},{"id":9,"name":"uploadTexture","args":[{"name":"buf","kind":"bytes"},{"name":"w","kind":"u32"},{"name":"h","kind":"u32"},{"name":"format","kind":"u32"}],"result":"integer"},{"id":10,"name":"setImage","args":[{"name":"id","kind":"i32"},{"name":"texHandle","kind":"i32"}],"result":"none"},{"id":11,"name":"animate","args":[{"name":"id","kind":"i32"},{"name":"propId","kind":"u32"},{"name":"to","kind":"real"},{"name":"durMs","kind":"nonnegative"},{"name":"easing","kind":"u32"},{"name":"delayMs","kind":"nonnegative"}],"result":"integer"},{"id":12,"name":"cancelAnim","args":[{"name":"animId","kind":"i32"}],"result":"none"},{"id":13,"name":"setFocus","args":[{"name":"idOr0","kind":"i32"}],"result":"none"},{"id":14,"name":"loadStyles","args":[{"name":"buf","kind":"bytes"}],"result":"boolean"},{"id":15,"name":"loadFontAtlas","args":[{"name":"buf","kind":"bytes"}],"result":"boolean"},{"id":16,"name":"measureText","args":[{"name":"str","kind":"string"},{"name":"fontSlot","kind":"u32"}],"result":"real"},{"id":17,"name":"setSprite","args":[{"name":"id","kind":"i32"},{"name":"atlas","kind":"i32"},{"name":"frames","kind":"nonnegative"},{"name":"cols","kind":"nonnegative"},{"name":"step","kind":"nonnegative"}],"result":"none"},{"id":18,"name":"debugInspect","args":[{"name":"id","kind":"i32"}],"result":"none"},{"id":19,"name":"debugRectXY","args":[],"result":"integer"},{"id":20,"name":"debugRectWH","args":[],"result":"integer"},{"id":21,"name":"debugPause","args":[{"name":"on","kind":"boolean"}],"result":"none"},{"id":22,"name":"debugStep","args":[],"result":"none"},{"id":23,"name":"loadTileTexture","args":[{"name":"key","kind":"string"},{"name":"index","kind":"i32"}],"result":"integer"},{"id":24,"name":"freeTexture","args":[{"name":"handle","kind":"i32"}],"result":"none"},{"id":25,"name":"uploadImgEntry","args":[{"name":"blob","kind":"bytes"}],"result":"integer"},{"id":26,"name":"setActive","args":[{"name":"id","kind":"i32"},{"name":"active","kind":"boolean"}],"result":"none"},{"id":27,"name":"hitTest","args":[{"name":"x","kind":"real"},{"name":"y","kind":"real"}],"result":"integer"},{"id":28,"name":"setCursor","args":[{"name":"tex","kind":"i32"},{"name":"hotX","kind":"real"},{"name":"hotY","kind":"real"},{"name":"w","kind":"real"},{"name":"h","kind":"real"}],"result":"none"},{"id":29,"name":"setCursorPos","args":[{"name":"x","kind":"real"},{"name":"y","kind":"real"}],"result":"none"},{"id":30,"name":"svcOpen","args":[{"name":"app","kind":"string"}],"result":"boolean"},{"id":31,"name":"svcPoll","args":[],"result":"optionalString"},{"id":32,"name":"svcSend","args":[{"name":"line","kind":"string"}],"result":"none"},{"id":33,"name":"loadImgFile","args":[{"name":"path","kind":"string"}],"result":"integer"},{"id":34,"name":"videoOpen","args":[{"name":"path","kind":"string"}],"result":"boolean"},{"id":35,"name":"videoTick","args":[],"result":"integer"},{"id":36,"name":"videoTexture","args":[],"result":"integer"},{"id":37,"name":"videoClose","args":[],"result":"none"},{"id":38,"name":"debugStats","args":[],"result":"string"},{"id":39,"name":"appTable","args":[],"result":"string"},{"id":40,"name":"appLaunch","args":[{"name":"output","kind":"string"}],"result":"integer"},{"id":41,"name":"appShot","args":[],"result":"integer"},{"id":42,"name":"hitTestBounds","args":[{"name":"x","kind":"real"},{"name":"y","kind":"real"}],"result":"integer"},{"id":43,"name":"wrapText","args":[{"name":"str","kind":"string"},{"name":"fontSlot","kind":"u32"},{"name":"maxW","kind":"real"}],"result":"u32Array"},{"id":45,"name":"hitTestAuxiliary","args":[{"name":"x","kind":"real"},{"name":"y","kind":"real"}],"result":"integer"},{"id":46,"name":"hitTestBoundsAuxiliary","args":[{"name":"x","kind":"real"},{"name":"y","kind":"real"}],"result":"integer"},{"id":47,"name":"fontStreamConfigure","args":[{"name":"descriptor","kind":"bytes"}],"result":"boolean"},{"id":48,"name":"fontStreamRequests","args":[],"result":"string"},{"id":49,"name":"fontStreamCommit","args":[{"name":"glyphs","kind":"bytes"}],"result":"integer"},{"id":50,"name":"fontStreamStats","args":[],"result":"string"},{"id":51,"name":"appClose","args":[{"name":"output","kind":"string"}],"result":"integer"},{"id":52,"name":"physicsCreate","args":[{"name":"kind","kind":"u32"},{"name":"params","kind":"bytes"}],"result":"integer"},{"id":53,"name":"physicsApply","args":[{"name":"records","kind":"bytes"}],"result":"none"},{"id":54,"name":"physicsDestroy","args":[{"name":"handle","kind":"i32"}],"result":"none"},{"id":55,"name":"physicsEvents","args":[],"result":"optionalBytes"},{"id":56,"name":"physicsQuery","args":[{"name":"query","kind":"u32"},{"name":"handle","kind":"i32"},{"name":"a","kind":"real","optional":true},{"name":"b","kind":"real","optional":true},{"name":"c","kind":"real","optional":true},{"name":"d","kind":"real","optional":true}],"result":"real"},{"id":57,"name":"setPropBatch","args":[{"name":"records","kind":"bytes"}],"result":"none"},{"id":58,"name":"takeAnimationCompletions","args":[],"result":"string"},{"id":59,"name":"fontStreamBatch","args":[{"name":"descriptor","kind":"bytes"}],"result":"integer"},{"id":60,"name":"captureTexts","args":[{"name":"surface","kind":"u32"},{"name":"root","kind":"i32"}],"result":"boolean"},{"id":61,"name":"capturedTexts","args":[{"name":"surface","kind":"u32"}],"result":"string"},{"id":62,"name":"setHover","args":[{"name":"idOr0","kind":"i32"}],"result":"none"},{"id":63,"name":"layoutOf","args":[{"name":"id","kind":"i32"}],"result":"bytes"}];
++export const UI_DESCRIPTORS = [{"id":1,"name":"createNode","args":[{"name":"type","kind":"u32"}],"result":"integer"},{"id":2,"name":"destroyNode","args":[{"name":"id","kind":"i32"}],"result":"none"},{"id":3,"name":"insertBefore","args":[{"name":"parent","kind":"i32"},{"name":"child","kind":"i32"},{"name":"anchorOr0","kind":"i32"}],"result":"none"},{"id":4,"name":"removeChild","args":[{"name":"parent","kind":"i32"},{"name":"child","kind":"i32"}],"result":"none"},{"id":5,"name":"setStyle","args":[{"name":"id","kind":"i32"},{"name":"styleId","kind":"i32"}],"result":"none"},{"id":6,"name":"setProp","args":[{"name":"id","kind":"i32"},{"name":"propId","kind":"u32"},{"name":"value","kind":"real"}],"result":"none"},{"id":7,"name":"setText","args":[{"name":"id","kind":"i32"},{"name":"str","kind":"string"}],"result":"none"},{"id":8,"name":"replaceText","args":[{"name":"id","kind":"i32"},{"name":"str","kind":"string"}],"result":"none"},{"id":9,"name":"uploadTexture","args":[{"name":"buf","kind":"bytes"},{"name":"w","kind":"u32"},{"name":"h","kind":"u32"},{"name":"format","kind":"u32"}],"result":"integer"},{"id":10,"name":"setImage","args":[{"name":"id","kind":"i32"},{"name":"texHandle","kind":"i32"}],"result":"none"},{"id":11,"name":"animate","args":[{"name":"id","kind":"i32"},{"name":"propId","kind":"u32"},{"name":"to","kind":"real"},{"name":"durMs","kind":"nonnegative"},{"name":"easing","kind":"u32"},{"name":"delayMs","kind":"nonnegative"}],"result":"integer"},{"id":12,"name":"cancelAnim","args":[{"name":"animId","kind":"i32"}],"result":"none"},{"id":13,"name":"setFocus","args":[{"name":"idOr0","kind":"i32"}],"result":"none"},{"id":14,"name":"loadStyles","args":[{"name":"buf","kind":"bytes"}],"result":"boolean"},{"id":15,"name":"loadFontAtlas","args":[{"name":"buf","kind":"bytes"}],"result":"boolean"},{"id":16,"name":"measureText","args":[{"name":"str","kind":"string"},{"name":"fontSlot","kind":"u32"}],"result":"real"},{"id":17,"name":"setSprite","args":[{"name":"id","kind":"i32"},{"name":"atlas","kind":"i32"},{"name":"frames","kind":"nonnegative"},{"name":"cols","kind":"nonnegative"},{"name":"step","kind":"nonnegative"}],"result":"none"},{"id":18,"name":"debugInspect","args":[{"name":"id","kind":"i32"}],"result":"none"},{"id":19,"name":"debugRectXY","args":[],"result":"integer"},{"id":20,"name":"debugRectWH","args":[],"result":"integer"},{"id":21,"name":"debugPause","args":[{"name":"on","kind":"boolean"}],"result":"none"},{"id":22,"name":"debugStep","args":[],"result":"none"},{"id":23,"name":"loadTileTexture","args":[{"name":"key","kind":"string"},{"name":"index","kind":"i32"}],"result":"integer"},{"id":24,"name":"freeTexture","args":[{"name":"handle","kind":"i32"}],"result":"none"},{"id":25,"name":"uploadImgEntry","args":[{"name":"blob","kind":"bytes"}],"result":"integer"},{"id":26,"name":"setActive","args":[{"name":"id","kind":"i32"},{"name":"active","kind":"boolean"}],"result":"none"},{"id":27,"name":"hitTest","args":[{"name":"x","kind":"real"},{"name":"y","kind":"real"}],"result":"integer"},{"id":28,"name":"setCursor","args":[{"name":"tex","kind":"i32"},{"name":"hotX","kind":"real"},{"name":"hotY","kind":"real"},{"name":"w","kind":"real"},{"name":"h","kind":"real"}],"result":"none"},{"id":29,"name":"setCursorPos","args":[{"name":"x","kind":"real"},{"name":"y","kind":"real"}],"result":"none"},{"id":30,"name":"svcOpen","args":[{"name":"app","kind":"string"}],"result":"boolean"},{"id":31,"name":"svcPoll","args":[],"result":"optionalString"},{"id":32,"name":"svcSend","args":[{"name":"line","kind":"string"}],"result":"none"},{"id":33,"name":"loadImgFile","args":[{"name":"path","kind":"string"}],"result":"integer"},{"id":34,"name":"videoOpen","args":[{"name":"path","kind":"string"}],"result":"boolean"},{"id":35,"name":"videoTick","args":[],"result":"integer"},{"id":36,"name":"videoTexture","args":[],"result":"integer"},{"id":37,"name":"videoClose","args":[],"result":"none"},{"id":38,"name":"debugStats","args":[],"result":"string"},{"id":39,"name":"appTable","args":[],"result":"string"},{"id":40,"name":"appLaunch","args":[{"name":"output","kind":"string"}],"result":"integer"},{"id":41,"name":"appShot","args":[],"result":"integer"},{"id":42,"name":"hitTestBounds","args":[{"name":"x","kind":"real"},{"name":"y","kind":"real"}],"result":"integer"},{"id":43,"name":"wrapText","args":[{"name":"str","kind":"string"},{"name":"fontSlot","kind":"u32"},{"name":"maxW","kind":"real"}],"result":"u32Array"},{"id":45,"name":"hitTestAuxiliary","args":[{"name":"x","kind":"real"},{"name":"y","kind":"real"}],"result":"integer"},{"id":46,"name":"hitTestBoundsAuxiliary","args":[{"name":"x","kind":"real"},{"name":"y","kind":"real"}],"result":"integer"},{"id":47,"name":"fontStreamConfigure","args":[{"name":"descriptor","kind":"bytes"}],"result":"boolean"},{"id":48,"name":"fontStreamRequests","args":[],"result":"string"},{"id":49,"name":"fontStreamCommit","args":[{"name":"glyphs","kind":"bytes"}],"result":"integer"},{"id":50,"name":"fontStreamStats","args":[],"result":"string"},{"id":51,"name":"appClose","args":[{"name":"output","kind":"string"}],"result":"integer"},{"id":52,"name":"physicsCreate","args":[{"name":"kind","kind":"u32"},{"name":"params","kind":"bytes"}],"result":"integer"},{"id":53,"name":"physicsApply","args":[{"name":"records","kind":"bytes"}],"result":"none"},{"id":54,"name":"physicsDestroy","args":[{"name":"handle","kind":"i32"}],"result":"none"},{"id":55,"name":"physicsEvents","args":[],"result":"optionalBytes"},{"id":56,"name":"physicsQuery","args":[{"name":"query","kind":"u32"},{"name":"handle","kind":"i32"},{"name":"a","kind":"real","optional":true},{"name":"b","kind":"real","optional":true},{"name":"c","kind":"real","optional":true},{"name":"d","kind":"real","optional":true}],"result":"real"},{"id":57,"name":"setPropBatch","args":[{"name":"records","kind":"bytes"}],"result":"none"},{"id":58,"name":"takeAnimationCompletions","args":[],"result":"string"},{"id":59,"name":"fontStreamBatch","args":[{"name":"descriptor","kind":"bytes"}],"result":"integer"},{"id":60,"name":"captureTexts","args":[{"name":"surface","kind":"u32"},{"name":"root","kind":"i32"}],"result":"boolean"},{"id":61,"name":"capturedTexts","args":[{"name":"surface","kind":"u32"}],"result":"string"},{"id":62,"name":"setHover","args":[{"name":"idOr0","kind":"i32"}],"result":"none"},{"id":63,"name":"layoutOf","args":[{"name":"id","kind":"i32"}],"result":"bytes"},{"id":65,"name":"setPoints","args":[{"name":"id","kind":"i32"},{"name":"atlas","kind":"u32"},{"name":"records","kind":"bytes"}],"result":"none"}];
+diff --git a/engine/runtime/src/generated_ops.rs b/engine/runtime/src/generated_ops.rs
+index 198c287..4b391cf 100644
+--- a/engine/runtime/src/generated_ops.rs
++++ b/engine/runtime/src/generated_ops.rs
+@@ -76,10 +76,11 @@ pub const OP_DESCRIPTORS: &[OpDescriptor] = &[
+     OpDescriptor { id: 61, name: "capturedTexts", args: &[ArgDescriptor { name: "surface", kind: ArgKind::U32, optional: false }], result: ResultKind::String, provider: "core", capability: None },
+     OpDescriptor { id: 62, name: "setHover", args: &[ArgDescriptor { name: "idOr0", kind: ArgKind::I32, optional: false }], result: ResultKind::None, provider: "core", capability: None },
+     OpDescriptor { id: 63, name: "layoutOf", args: &[ArgDescriptor { name: "id", kind: ArgKind::I32, optional: false }], result: ResultKind::Bytes, provider: "core", capability: None },
++    OpDescriptor { id: 65, name: "setPoints", args: &[ArgDescriptor { name: "id", kind: ArgKind::I32, optional: false }, ArgDescriptor { name: "atlas", kind: ArgKind::U32, optional: false }, ArgDescriptor { name: "records", kind: ArgKind::Bytes, optional: false }], result: ResultKind::None, provider: "core", capability: None },
+ ];
+-pub const IDF_OPS: &[u16] = &[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,24,25,26,27,28,29,39,40,41,42,43];
++pub const IDF_OPS: &[u16] = &[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,24,25,26,27,28,29,39,40,41,42,43,65];
+ pub fn descriptor(op: u16) -> Option<&'static OpDescriptor> { OP_DESCRIPTORS.iter().find(|entry| entry.id == op) }
+-pub fn supports_core_op(op: u16) -> bool { matches!(op, 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 24 | 25 | 26 | 27 | 28 | 29 | 42 | 43 | 45 | 46 | 47 | 48 | 49 | 50 | 52 | 53 | 54 | 55 | 56 | 57 | 58 | 59 | 60 | 61 | 62 | 63) }
++pub fn supports_core_op(op: u16) -> bool { matches!(op, 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 24 | 25 | 26 | 27 | 28 | 29 | 42 | 43 | 45 | 46 | 47 | 48 | 49 | 50 | 52 | 53 | 54 | 55 | 56 | 57 | 58 | 59 | 60 | 61 | 62 | 63 | 65) }
+ pub fn validate_args(op: u16, args: &[OpArg<'_>]) -> Result<(), RuntimeError> {
+     let descriptor = descriptor(op).ok_or(RuntimeError::UnsupportedOperation)?;
+     if args.len() != descriptor.args.len() { return Err(RuntimeError::InvalidArgument); }
+@@ -347,6 +348,13 @@ pub fn dispatch(ui: &mut Ui, op: u16, args: &[OpArg<'_>]) -> Result<OpResult, Ru
+             let a0 = integer(&args[0])? as i32;
+             Ok(OpResult::Bytes(ui.layout_rect_bytes(a0)))
+         },
++        65 => { // setPoints
++            let a0 = integer(&args[0])? as i32;
++            let a1 = integer(&args[1])? as u32;
++            let a2 = bytes(&args[2])?;
++            ui.set_points(a0, a1, a2);
++            Ok(OpResult::None)
++        },
+         _ => Err(RuntimeError::UnsupportedOperation),
+     }
+ }
+diff --git a/engine/spec/src/lib.rs b/engine/spec/src/lib.rs
+index 331cce2..6835b8a 100644
+--- a/engine/spec/src/lib.rs
++++ b/engine/spec/src/lib.rs
+@@ -119,6 +119,7 @@ pub mod op {
+     pub const CAPTURED_TEXTS: u8 = 61;
+     pub const SET_HOVER: u8 = 62;
+     pub const LAYOUT_OF: u8 = 63;
++    pub const SET_POINTS: u8 = 65;
+ }
+ 
+ /// Property ids (u8, stable, append-only). Groups:
+diff --git a/framework/compiler/subpaths.ts b/framework/compiler/subpaths.ts
+index 9e468d4..60ffdf0 100644
+--- a/framework/compiler/subpaths.ts
++++ b/framework/compiler/subpaths.ts
+@@ -149,6 +149,7 @@ export const SUBPATHS: Record<string, SubpathDecl> = {
+     aliases: ALL,
+   },
+   hot: { file: "framework/src/hot.ts" },
++  points: { file: { solid: "framework/src/points.ts" } },
+   input: {
+     file: {
+       solid: "framework/src/input-api.ts",
+diff --git a/framework/src/host.ts b/framework/src/host.ts
+index 9136a04..bac37e1 100644
+--- a/framework/src/host.ts
++++ b/framework/src/host.ts
+@@ -84,6 +84,12 @@ export interface HostOps {
+     cols: number,
+     step: number,
+   ): void;
++  /**
++   * Draw cells of the font atlas in slot `atlas` at explicit positions on a
++   * node (spec op 65); framework/src/points.ts packs `records`. Optional:
++   * hosts that predate the op draw no points.
++   */
++  setPoints?(id: number, atlas: number, records: Uint8Array): void;
+   /** from = current value; easing: spec ENUMS.Easing ordinal → animId. */
+   animate(
+     id: number,
+diff --git a/package.json b/package.json
+index 3979279..9a038df 100644
+--- a/package.json
++++ b/package.json
+@@ -129,6 +129,7 @@
+     "./themes/desktop": "./framework/src/themes/desktop.ts",
+     "./lifecycle": "./framework/src/lifecycle.ts",
+     "./hot": "./framework/src/hot.ts",
++    "./points": "./framework/src/points.ts",
+     "./input": "./framework/src/input-api.ts",
+     "./kinetics": "./framework/src/kinetics.ts",
+     "./osk": "./framework/src/osk.tsx",
+diff --git a/framework/src/points.ts b/framework/src/points.ts
+new file mode 100644
+index 0000000..63b41c7
+--- /dev/null
++++ b/framework/src/points.ts
+@@ -0,0 +1,129 @@
++// Many small marks on one node: particles, a starfield, a dot sphere, a
++// waveform.
++//
++// A mark is a cell of a coverage atlas at a position relative to its node, and
++// a node draws all of its marks as one native glyph run in its text color. A
++// frame writes one buffer and makes one host call, whatever the number of
++// marks; a node per mark costs a property write and a draw op each.
++//
++//   const atlas = loadPointAtlas(63, 8, 8, coverage);
++//   const words = new Int32Array(200 * 2);
++//   <Points atlas={atlas} ref={(node) => (field = node)} class="text-white" />
++//   onFrame(() => {
++//     for (let i = 0; i < 200; i++) {
++//       words[i * 2] = (x & 0xffff) | (y << 16); // the cell's top-left corner
++//       words[i * 2 + 1] = cell;
++//     }
++//     setPoints(field, atlas, words);
++//   });
++//
++// Cells stay upright and keep their size: a transform on the node or above it
++// moves their positions. Points may lie outside the node's box; overflow-hidden
++// on the node clips them to it. A cell that begins left of or above the screen
++// is not drawn, as with baked text. Points take no pointer hits, and a subtree
++// under a perspective root does not draw them.
++
++import type { JSX as SolidJSX } from "solid-js";
++import { createRenderEffect, splitProps } from "solid-js";
++import {
++  FONT_CMAP_ENTRY_SIZE,
++  FONT_HEADER_SIZE,
++  FONT_MAGIC,
++  FONT_VERSION,
++  MAX_FONT_SLOTS,
++} from "../../contracts/spec/spec.ts";
++import { getOps } from "./host.ts";
++import type { NodeMirror } from "./native-tree.ts";
++import { View, type ViewProps } from "./primitives.ts";
++
++/** Mirrors app-config.ts APP_FONT_SLOT_FIRST, which would bring the config schema into the bundle. */
++const APP_FONT_SLOT_FIRST = 24;
++
++/** The cells `setPoints` draws from. */
++export interface PointAtlas {
++  /** The font slot that holds the cells. */
++  readonly slot: number;
++  readonly cellWidth: number;
++  readonly cellHeight: number;
++  /** Cells are numbered 0..count - 1. */
++  readonly count: number;
++}
++
++/**
++ * Load `coverage` as an atlas: cells one after another, each `cellWidth` x
++ * `cellHeight` alpha bytes, top row first. A mark's brightness and size are
++ * the cell it uses, so bake one cell per step.
++ *
++ * `slot` is a font slot the app does not use for text, 24..63; loading a slot
++ * again replaces its cells.
++ */
++export function loadPointAtlas(
++  slot: number,
++  cellWidth: number,
++  cellHeight: number,
++  coverage: Uint8Array,
++): PointAtlas {
++  if (!Number.isInteger(slot) || slot < APP_FONT_SLOT_FIRST || slot >= MAX_FONT_SLOTS) {
++    throw new RangeError(`point atlas slot ${slot} is outside ${APP_FONT_SLOT_FIRST}..${MAX_FONT_SLOTS - 1}`);
++  }
++  for (const size of [cellWidth, cellHeight]) {
++    if (!Number.isInteger(size) || size < 1 || size > 255) {
++      throw new RangeError(`point atlas cell is ${cellWidth}x${cellHeight}; each side is 1..255`);
++    }
++  }
++  const count = coverage.length / (cellWidth * cellHeight);
++  if (!Number.isInteger(count) || count < 1 || count > 0xffff) {
++    throw new RangeError(`${coverage.length} coverage bytes are not 1..65535 cells of ${cellWidth}x${cellHeight}`);
++  }
++  const cells = FONT_HEADER_SIZE + count * FONT_CMAP_ENTRY_SIZE;
++  const blob = new Uint8Array(cells + coverage.length);
++  const view = new DataView(blob.buffer);
++  view.setUint32(0, FONT_MAGIC, true);
++  view.setUint16(4, FONT_VERSION, true);
++  view.setUint16(6, count, true);
++  // Cell size, baseline and line height, slot, flags, density, em size.
++  blob.set([cellWidth, cellHeight, cellHeight, cellHeight, slot, 0, 1, cellHeight], 8);
++  for (let cell = 0; cell < count; cell++) {
++    // Private-use characters: nothing a text could ask this slot for.
++    const entry = FONT_HEADER_SIZE + cell * FONT_CMAP_ENTRY_SIZE;
++    view.setUint32(entry, 0xf0000 + cell, true);
++    view.setUint16(entry + 4, cell, true);
++    blob[entry + 6] = cellWidth;
++  }
++  blob.set(coverage, cells);
++  getOps().loadFontAtlas?.(blob);
++  return { slot, cellWidth, cellHeight, count };
++}
++
++/**
++ * Draw the first `count` points of `words` on `node`, in place of the points
++ * it had; 0 removes them. Two words per point: the position of the cell's
++ * top-left corner in whole pixels from the node's, `(x & 0xffff) | (y << 16)`,
++ * then the cell number. The host copies the words, so one buffer serves every
++ * frame.
++ */
++export function setPoints(
++  node: NodeMirror | undefined,
++  atlas: PointAtlas,
++  words: Int32Array,
++  count: number = words.length >> 1,
++): void {
++  if (!node) return;
++  getOps().setPoints?.(node.id, atlas.slot, new Uint8Array(words.buffer, words.byteOffset, count * 8));
++}
++
++export interface PointsProps extends ViewProps {
++  atlas: PointAtlas;
++  /** Points to draw when they change as a whole; a frame loop calls `setPoints` on the node instead. */
++  points?: Int32Array;
++}
++
++/** A view that draws points above its background and below its children. */
++export function Points(props: PointsProps): SolidJSX.Element {
++  const [own, view] = splitProps(props, ["atlas", "points"]);
++  const node = View(view);
++  createRenderEffect(() => {
++    if (own.points) setPoints(node as unknown as NodeMirror, own.atlas, own.points);
++  });
++  return node;
++}
+diff --git a/tests/points.test.ts b/tests/points.test.ts
+new file mode 100644
+index 0000000..35652b1
+--- /dev/null
++++ b/tests/points.test.ts
+@@ -0,0 +1,86 @@
++// framework/src/points.ts: the atlas blob the core parses, and the records one
++// setPoints call hands the host.
++import { beforeEach, expect, test } from "bun:test";
++import { APP_FONT_SLOT_FIRST } from "../contracts/spec/app-config.ts";
++import { FONT_CMAP_ENTRY_SIZE, FONT_HEADER_SIZE, FONT_MAGIC, FONT_VERSION } from "../contracts/spec/spec.ts";
++import { installHost, type HostOps } from "../framework/src/host.ts";
++import { createElement, resetRendererState } from "../framework/src/native-tree.ts";
++import { loadPointAtlas, setPoints } from "../framework/src/points.ts";
++
++let atlases: Uint8Array[], calls: [number, number, number[]][];
++
++function install(points = true): void {
++  atlases = [];
++  calls = [];
++  let nextId = 100;
++  const ops = {
++    createNode: () => nextId++,
++    loadFontAtlas: (blob: Uint8Array) => void atlases.push(blob),
++    ...(points && {
++      setPoints: (id: number, atlas: number, records: Uint8Array) => {
++        // The core reads the view, not its buffer.
++        const view = new DataView(records.buffer, records.byteOffset, records.byteLength);
++        const fields: number[] = [];
++        for (let at = 0; at < records.byteLength; at += 8) {
++          fields.push(view.getInt16(at, true), view.getInt16(at + 2, true), view.getUint16(at + 4, true), view.getUint16(at + 6, true));
++        }
++        calls.push([id, atlas, fields]);
++      },
++    }),
++  } as unknown as HostOps;
++  installHost({ kind: "injected", target: "test", strict: true, ops });
++  resetRendererState();
++}
++
++beforeEach(() => install());
++
++test("loadPointAtlas writes a font atlas of its cells", () => {
++  const coverage = Uint8Array.from({ length: 3 * 4 * 2 }, (_, i) => i * 10);
++  const atlas = loadPointAtlas(40, 4, 2, coverage);
++  expect(atlas).toEqual({ slot: 40, cellWidth: 4, cellHeight: 2, count: 3 });
++  const blob = atlases[0]!, view = new DataView(blob.buffer);
++  expect(view.getUint32(0, true)).toBe(FONT_MAGIC);
++  expect(view.getUint16(4, true)).toBe(FONT_VERSION);
++  expect(view.getUint16(6, true)).toBe(3);
++  expect([...blob.subarray(8, 16)]).toEqual([4, 2, 2, 2, 40, 0, 1, 2]);
++  for (let cell = 0; cell < 3; cell++) {
++    const entry = FONT_HEADER_SIZE + cell * FONT_CMAP_ENTRY_SIZE;
++    expect(view.getUint32(entry, true)).toBe(0xf0000 + cell);
++    expect(view.getUint16(entry + 4, true)).toBe(cell);
++  }
++  expect([...blob.subarray(FONT_HEADER_SIZE + 3 * FONT_CMAP_ENTRY_SIZE)]).toEqual([...coverage]);
++});
++
++test("loadPointAtlas refuses text slots and partial cells", () => {
++  const cell = new Uint8Array(64);
++  expect(() => loadPointAtlas(APP_FONT_SLOT_FIRST - 1, 8, 8, cell)).toThrow(RangeError);
++  expect(() => loadPointAtlas(64, 8, 8, cell)).toThrow(RangeError);
++  expect(() => loadPointAtlas(40, 0, 8, cell)).toThrow(RangeError);
++  expect(() => loadPointAtlas(40, 8, 8, new Uint8Array(65))).toThrow(RangeError);
++  expect(() => loadPointAtlas(40, 8, 8, new Uint8Array(0))).toThrow(RangeError);
++  expect(atlases).toEqual([]);
++  expect(loadPointAtlas(APP_FONT_SLOT_FIRST, 8, 8, cell).count).toBe(1);
++});
++
++test("setPoints hands over the first count points of the buffer", () => {
++  const node = createElement("view");
++  const atlas = loadPointAtlas(40, 8, 8, new Uint8Array(4 * 64));
++  // A view into a larger buffer: its offset has to reach the host.
++  const words = new Int32Array(new ArrayBuffer(32), 8, 6);
++  words.set([(-3 & 0xffff) | (7 << 16), 2, (300 & 0xffff) | (-9 << 16), 1, 0, 3]);
++  setPoints(node, atlas, words, 2);
++  setPoints(node, atlas, words);
++  setPoints(node, atlas, words, 0);
++  setPoints(undefined, atlas, words);
++  expect(calls).toEqual([
++    [node.id, 40, [-3, 7, 2, 0, 300, -9, 1, 0]],
++    [node.id, 40, [-3, 7, 2, 0, 300, -9, 1, 0, 0, 0, 3, 0]],
++    [node.id, 40, []],
++  ]);
++});
++
++test("a host without the op draws no points", () => {
++  install(false);
++  const atlas = loadPointAtlas(40, 8, 8, new Uint8Array(64));
++  expect(() => setPoints(createElement("view"), atlas, new Int32Array(2))).not.toThrow();
++});

@@ -627,6 +627,7 @@ tools/sync.ts              pocket-targets-sync CLI
 examples/tab5-hello/       minimal touch app for the Tab5
 examples/sugarat-drivers/  driver-interface app for the Sugarat round badge (battery, backlight, tone, key)
 examples/sugarat-gamepad/  two Sugarat badges as controllers for a browser game (Wi-Fi, peer link, Bun relay)
+examples/stopwatch-orb/    sphere of 200 dots that bends toward a finger, for the StopWatch, with a frame-cost bench
 examples/kindle-ink-studio/ E-Ink showcase studio for Kindle Paperwhite 5
 examples/epaper-hello/     16 grays, fades, motion and touch for the SF32LB57 e-paper board
 examples/epaper-mv/        71 s film on the same board: why e-paper is slow, and how its driver moves it

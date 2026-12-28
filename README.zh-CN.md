@@ -560,6 +560,7 @@ tools/sync.ts              pocket-targets-sync 命令行
 examples/tab5-hello/       Tab5 最小触摸示例
 examples/sugarat-drivers/  Sugarat 圆屏徽章驱动接口示例（电池、背光、蜂鸣、按键）
 examples/sugarat-gamepad/  两块 Sugarat 徽章作为浏览器游戏手柄（Wi-Fi、对端链路、Bun 中继）
+examples/stopwatch-orb/    StopWatch 点阵球示例：200 个点，靠近手指的点会被吸引；附帧耗时测试
 examples/kindle-ink-studio/ Kindle Paperwhite 5 墨水屏创意工作室示例
 examples/epaper-hello/     SF32LB57 墨水屏板示例：16 级灰阶、淡入淡出、动画与触摸
 examples/epaper-mv/        同一块板子上的 71 秒动画：墨水屏为什么慢，驱动怎样让它动起来
