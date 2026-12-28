@@ -1,0 +1,46 @@
+# `kits/nextui/adapter.ts` stages a wrapper of this manifest whose dependency
+# paths name the PocketJS source tree of the build.
+[package]
+name = "pocket-trimui-brick"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Runs one PocketJS application on the TrimUI Brick (SDL2 GLES 2 or fbdev, evdev, ALSA)"
+
+[workspace]
+
+[features]
+# Link the MicroTS output named by POCKET_NEXTUI_AOT in place of a package: no
+# JavaScript engine.
+aot = ["dep:microts"]
+
+[dependencies]
+pocket-runtime = { path = "../../../third_party/pocketjs/engine/runtime" }
+pocket-drivers = { path = "../../../third_party/pocketjs/engine/drivers" }
+pocket-raster = { path = "../../../third_party/pocketjs/engine/raster" }
+pocket-package = { path = "../../../third_party/pocketjs/engine/package" }
+pocket-spec = { path = "../../../third_party/pocketjs/engine/spec" }
+pocket-guest-rquickjs = { path = "../../../third_party/pocketjs/engine/guest-rquickjs" }
+pocket-linux-hooks = { path = "../../../third_party/pocketjs/platforms/linux/hooks" }
+pocket-linux-fbdev = { path = "../../../third_party/pocketjs/platforms/linux/fbdev" }
+pocket-linux-evdev = { path = "../../../third_party/pocketjs/platforms/linux/evdev" }
+microts = { path = "../../../third_party/pocketjs/engine/microts-runtime", features = ["runtime"], optional = true }
+libc = "0.2.191"
+rquickjs = { version = "0.14", default-features = false }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+pocket-gles = { path = "../../../third_party/pocketjs/gfx/gles/pocket-gles" }
+pocket-gles2 = { path = "../../../third_party/pocketjs/gfx/gles/pocket-gles2" }
+pocket-linux-worker = { path = "../../../third_party/pocketjs/platforms/linux/worker" }
+pocket-linux-alsa = { path = "../../../third_party/pocketjs/platforms/linux/alsa" }
+ureq = { version = "2", default-features = false, features = ["tls"] }
+
+[build-dependencies]
+pocket-profile-build = { path = "../../../third_party/pocketjs/engine/profile-build" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = "debuginfo"

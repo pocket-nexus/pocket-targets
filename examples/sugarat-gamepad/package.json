@@ -1,0 +1,11 @@
+{
+  "name": "sugarat-gamepad",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "pocket check",
+    "build": "pocket build",
+    "flash": "pocket build --deploy --",
+    "relay": "bun relay/server.ts"
+  }
+}

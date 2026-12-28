@@ -1,0 +1,22 @@
+menu "PocketJS Wi-Fi station (pocket_wifi)"
+
+    config POCKET_WIFI_SSID
+        string "Default Wi-Fi network"
+        default ""
+        help
+            Joined at boot when no network was stored with
+            wifi.connect(persist = true). Empty: none.
+
+    config POCKET_WIFI_PASSWORD
+        string "Default Wi-Fi password"
+        default ""
+
+    config POCKET_WIFI_POWER_SAVE
+        bool "Wi-Fi modem sleep"
+        default n
+        help
+            Modem sleep saves power and delays received packets until the
+            next DTIM beacon (about 100 ms per beacon interval). Off keeps
+            the latency of a game controller low.
+
+endmenu

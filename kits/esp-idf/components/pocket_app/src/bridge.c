@@ -289,8 +289,6 @@ esp_err_t pocket_bridge_dispatch_request(const char *text, size_t length) {
   unlock();
   if (!handler)
     return ESP_ERR_INVALID_STATE;
-  pocket_app_profile_note("request %.*s", (int)(length > 80 ? 80 : length),
-                          text);
   pocket_app_request request = {
       .struct_size = sizeof(request), .text = text, .text_length = length};
   size_t at = 0;
@@ -300,6 +298,9 @@ esp_err_t pocket_bridge_dispatch_request(const char *text, size_t length) {
   while (at < length && !is_space(text[at]))
     at++;
   request.name_length = (size_t)(text + at - request.name);
+  /* The name alone: an argument may be a password (wifi.connect). */
+  pocket_app_profile_note("request %.*s", (int)request.name_length,
+                          request.name);
   char word[32];
   while (at < length && request.argc < POCKET_APP_REQUEST_ARGS_MAX) {
     while (at < length && is_space(text[at]))

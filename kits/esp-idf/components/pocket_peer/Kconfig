@@ -1,0 +1,26 @@
+menu "PocketJS peer link (pocket_peer)"
+
+    config POCKET_PEER_URL
+        string "WebSocket URL of the peer"
+        default ""
+        help
+            A ws: or wss: URL with a path. The application cannot read or
+            change it.
+
+    config POCKET_PEER_INBOX_MESSAGES
+        int "Messages kept until the app acknowledges them"
+        range 4 1024
+        default 64
+
+    config POCKET_PEER_SEND_QUEUE
+        int "Messages queued for sending"
+        range 4 1024
+        default 64
+
+    config POCKET_PEER_TASK_STACK
+        int "WebSocket client task stack bytes"
+        default 7168
+        help
+            The client task runs the TLS handshake of a wss: connection.
+
+endmenu

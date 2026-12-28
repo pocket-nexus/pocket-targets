@@ -37,6 +37,7 @@ AOT crate.
 | [PocketBook e-readers](./targets/pocketbook/) | ARM Linux, glibc 2.23 | E-Ink through the firmware's inkview library, drawn as 480×272 at 2×, centered and scaled down to fit | Touch, keys | ✅ only | — | inkview (cargo-zigbuild) |
 | [M5Stack CardputerZero, HDMI](./targets/m5stack-cardputer-zero/) | RP3A0 (Raspberry Pi CM0) | 720×1280 HDMI touch panel, drawn as 360×640 at 2×, GLES 2 on KMS | 5-point touch (USB) | ✅ only | — | Raspberry Pi OS (cargo-zigbuild, SSH) |
 | [Garmin nüvi 250](./targets/garmin-nuvi250/) | ARM926 (ARMv5TE) | 3.5" 320×240 LCD, software-rendered | Touch | — | ✅ only | A program of the patched stock firmware (Cargo + clang) |
+| [TrimUI Brick](./targets/trimui-brick/) | Allwinner A133P | 1024×768 panel, drawn as 512×384 at 2×, GLES 2 through SDL2 | Buttons | ✅ default | ✅ | NextUI (cargo-zigbuild, adb) |
 
 **One AtomS3 image runs on both the AtomS3 and the AtomS3R**: the BSP reads the
 chip package from eFuse at boot and selects that board's pins and chips. The
@@ -53,7 +54,7 @@ RAM.
 | StopWatch | `@pocketjs/targets/m5stack-stopwatch` | `m5stackStopwatch` | `m5stack-stopwatch` | 466×466 | — |
 | StickS3 | `@pocketjs/targets/m5stack-sticks3` | `m5stackStickS3` | `m5-sticks3` | 135×240 | `m5stackStickS3Peripherals` |
 | AtomS3 / AtomS3R | `@pocketjs/targets/m5stack-atoms3` | `m5stackAtomS3` | `m5stack-atoms3` | 128×128 | `m5stackAtomS3Peripherals` |
-| Sugarat Round Badge | `@pocketjs/targets/sugarat-esp32s3-round` | `sugaratRound` | `sugarat-esp32s3-round` | 360×360 | — (drivers in the base target: `battery`, `backlight`, `tone`, `power`, `imu`, `key`) |
+| Sugarat Round Badge | `@pocketjs/targets/sugarat-esp32s3-round` | `sugaratRound` | `sugarat-esp32s3-round` | 360×360 | `espIdfWifi` (`wifi`), `espIdfPeer` (`peer`); drivers in the base target: `battery`, `backlight`, `tone`, `power`, `imu`, `key` |
 | MosaicoX | `@pocketjs/targets/sifli-sf32lb57-mosaicox` | `sifliSf32lb57MosaicoX` | `sifli-sf32lb57-mosaicox` | 480×480 | — |
 | SF32LB57 e-paper | `@pocketjs/targets/sifli-sf32lb57-epd-gyd7n6` | `sifliSf32lb57EpdGyd7n6` | `sifli-sf32lb57-epd-gyd7n6` | 342×608, density 2 | — |
 | D125CxR-DEMO-V1.0 | `@pocketjs/targets/aic-d125-demo132` | `aicD125Demo132` | `aic-d125-demo132` | 512×300, density 2 | — |
@@ -61,6 +62,7 @@ RAM.
 | PocketBook | `@pocketjs/targets/pocketbook` | `pocketBook` | `pocketbook` | 480×272, density 2 | — (no `compose()`) |
 | CardputerZero (HDMI) | `@pocketjs/targets/m5stack-cardputer-zero` | `m5stackCardputerZeroHdmi` | `m5stack-cardputer-zero-hdmi` | 360×640, density 2 | — (`compose()` takes a program, not modules) |
 | nüvi 250 | `@pocketjs/targets/garmin-nuvi250` | `garminNuvi250` | `garmin-nuvi250` | 320×240 | — (no `compose()`) |
+| TrimUI Brick | `@pocketjs/targets/trimui-brick` | `trimuiBrick` | `trimui-brick` | 512×384, density 2 | — (`compose()` takes a mode and hosts, not modules) |
 
 Each M5Stack board also exports its BSP as a native module
 (`m5stackTab5Bsp`, `m5stackStickS3Bsp`, …) and, on the boards whose
@@ -161,6 +163,7 @@ the adapter derives a new host contract that includes them.
 | PocketBook | [Zig](https://ziglang.org/), [`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild), `libclang`, Rust target `armv7-unknown-linux-gnueabi` |
 | CardputerZero (HDMI) | [Zig](https://ziglang.org/), [`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild), Rust target `aarch64-unknown-linux-gnu`, root SSH access to the board |
 | nüvi 250 | `clang`, `ld.lld`, `llvm-objcopy`, `rust-src` for PocketJS's Rust toolchain; a device with the [nuvi-kit](https://github.com/vuksavic/nuvi-kit) patch `apps` |
+| TrimUI Brick | [Zig](https://ziglang.org/), [`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild), Rust target `aarch64-unknown-linux-gnu`, `adb`, a PocketJS newer than 0.18.0 |
 
 Rust is needed in both modes: JS builds compile the PocketJS runtime archive
 from source, AOT builds also compile the app library. The build adapters
@@ -236,6 +239,7 @@ pocket build --deploy -- --port /dev/cu.usbmodem101  # build, then flash over US
 names another directory. The staged native project stays there for
 inspection: `idf-project/`, `idf-build/` and, in AOT mode, `aot-workspace/`
 (ESP-IDF); `sifli-project/` (SiFli); `aic-app/` (ArtInChip Luban-Lite); `kindle-project/` (Kindle Linux); `pocketbook-project/` (PocketBook); `linux-project/` (Linux KMS); `nuvi-project/` (nüvi). A changed `sdkconfig.defaults`,
+(ESP-IDF); `sifli-project/` (SiFli); `aic-app/` (ArtInChip Luban-Lite); `kindle-project/` (Kindle Linux); `pocketbook-project/` (PocketBook); `linux-project/` (Linux KMS); `nextui-project/` (NextUI). A changed `sdkconfig.defaults`,
 `proj.conf`, or `defconfig` triggers a clean reconfigure on the next build.
 
 Arguments after `--` go to the flasher:
@@ -264,6 +268,10 @@ directory that `pocket build` did not install.
 The nüvi deploys to its storage or SD card mounted over USB: `--mount <dir>` /
 `-m` names the storage root (default: the only mounted volume with a `Garmin`
 directory), and `--dry-run` prints the copy only.
+NextUI devices deploy over `adb`: `--serial <id>` / `-s` names the device, and
+`--dry-run` prints the commands only. The deploy replaces
+`Tools/<platform>/<output>.pak` on the SD card, keeps its `args.txt`, and
+refuses to replace a pak that `pocket build` did not install.
 
 ## Composing modules
 
@@ -330,6 +338,11 @@ export default defineHostConfig({
 | `program` | `{ root }`: a Cargo package of your own in place of the kit's one-application program, built on `pocket-linux-panel` |
 | `host` | Another `pocket.host.json` |
 | `service` | Fields of the systemd unit: `user`, `groups`, `conflicts`, `after`, `minFreeKbytes`, `polkit`, `description` |
+
+| NextUI `compose()` option | Effect |
+| --- | --- |
+| `mode` | `js` (default) or `aot` |
+| `allowHosts` | Hosts the package's worker may fetch over HTTPS (JS mode). Default: none |
 
 ### Kindle E-Ink refresh
 
@@ -483,8 +496,50 @@ const battery = useDriver(std.battery);          // @pocketjs/targets/drivers/ru
   simulators), or as an override (drivers on `io.i2c` / `io.uart` worker
   resources, composites of other drivers).
 - `drivers/std.ts` defines `battery`, `backlight`, `tone`, `haptics`, `button`,
-  `power` and `imu`. Other interfaces use a namespaced id such as
+  `power`, `imu`, `wifi` and `peer`. Other interfaces use a namespaced id such as
   `sugarat.mic` (capability `driver.sugarat.mic`, default instance `mic`).
+
+### Wi-Fi and a link to one peer (ESP-IDF)
+
+Two optional modules in `@pocketjs/targets/kits/esp-idf/net` connect an
+ESP-IDF board to one program on the network:
+
+```ts
+// pocket.host.config.ts
+host: sugaratRound.compose({
+  modules: [
+    espIdfWifi({ ssid: process.env.POCKET_WIFI_SSID, password: process.env.POCKET_WIFI_PASSWORD }),
+    espIdfPeer({ url: "ws://192.168.1.20:8787/pad" }),
+  ],
+}),
+
+// the application
+const relay = usePeer();                          // @pocketjs/targets/drivers/peer
+relay.onMessage((text) => …);
+relay.send(JSON.stringify({ x, y }));
+```
+
+- **The firmware names the peer, not the application.** PocketJS gives the UI
+  realm no network module: HTTP and MQTT are worker resources. `peer` is a
+  device link like a serial line, and the build decides where it goes.
+- `espIdfWifi` provides `wifi` on an ESP32-S3. At boot it joins the network
+  that the application stored with `connect(persist = true)`, or the one named
+  in the config, and tries again after 1 s doubling to 16 s. A stored password
+  is plain text in NVS, and one from the config is plain text in the image.
+  Modem sleep is off (`CONFIG_POCKET_WIFI_POWER_SAVE`).
+- `espIdfPeer` provides `peer` over WebSocket, text messages only. It opens
+  the link when a network interface has an address and opens it again 2 s after
+  it was lost. One task writes to the socket, so `send` only queues (64
+  messages); the socket has `TCP_NODELAY`. `wss:` checks the certificate
+  against the ESP-IDF CA bundle.
+- Received messages wait in the provider until the application acknowledges
+  them: each frame the unacknowledged ones go to the app as one text value,
+  and `usePeer` delivers each message once and acks it in the same frame. The
+  module raises `CONFIG_POCKET_BRIDGE_TEXT_MAX` to 4096; a message can be up
+  to 4080 bytes.
+
+[examples/sugarat-gamepad](./examples/sugarat-gamepad/) uses two badges as
+controllers for a browser game through a Bun relay.
 
 ## Keeping your own native project (bare mode)
 
@@ -560,6 +615,9 @@ kits/
   nuvi/                    nüvi adapter (AOT, Cargo + clang + ld.lld), USB storage deploy
 targets/<board>/
   index.ts                 native modules + board target (createEspIdfBoardTarget / createSifliBoardTarget / createAicBoardTarget / createKindleBoardTarget / createPocketBookTarget / createNuviTarget)
+  nextui/                  NextUI adapter, link stubs for SDL2, GLES 2 and ALSA, Tools pak, adb deploy
+targets/<board>/
+  index.ts                 native modules + board target (createEspIdfBoardTarget / createSifliBoardTarget / createAicBoardTarget / createKindleBoardTarget / createPocketBookTarget / createNextUiTarget)
   pocket.host.json         host contract: viewport, cadences, capabilities
   bsp/                     board support (plain ESP-IDF component, or SiFli board package)
   host/main.c              firmware entry: bring-up, pocket_app config, pocket_modules_* calls
@@ -568,6 +626,7 @@ targets/<board>/
 tools/sync.ts              pocket-targets-sync CLI
 examples/tab5-hello/       minimal touch app for the Tab5
 examples/sugarat-drivers/  driver-interface app for the Sugarat round badge (battery, backlight, tone, key)
+examples/sugarat-gamepad/  two Sugarat badges as controllers for a browser game (Wi-Fi, peer link, Bun relay)
 examples/kindle-ink-studio/ E-Ink showcase studio for Kindle Paperwhite 5
 examples/epaper-hello/     16 grays, fades, motion and touch for the SF32LB57 e-paper board
 examples/epaper-mv/        71 s film on the same board: why e-paper is slow, and how its driver moves it

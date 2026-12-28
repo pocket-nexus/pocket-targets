@@ -27,7 +27,7 @@ dependency.
 | `@pocketjs/targets/m5stack-stopwatch` | `m5stackStopwatch` | `m5stack-stopwatch` | ESP32-S3 | js, aot | — |
 | `@pocketjs/targets/m5stack-sticks3` | `m5stackStickS3` | **`m5-sticks3`** | ESP32-S3 | js, aot | `m5stackStickS3Peripherals` |
 | `@pocketjs/targets/m5stack-atoms3` | `m5stackAtomS3` | `m5stack-atoms3` | ESP32-S3 | aot only | `m5stackAtomS3Peripherals` |
-| `@pocketjs/targets/sugarat-esp32s3-round` | `sugaratRound` | `sugarat-esp32s3-round` | ESP32-S3 | js, aot | — (`sugaratRoundDrivers` in the base target) |
+| `@pocketjs/targets/sugarat-esp32s3-round` | `sugaratRound` | `sugarat-esp32s3-round` | ESP32-S3 | js, aot | `espIdfWifi`, `espIdfPeer` (`sugaratRoundDrivers` in the base target) |
 | `@pocketjs/targets/sifli-sf32lb57-mosaicox` | `sifliSf32lb57MosaicoX` | `sifli-sf32lb57-mosaicox` | SF32LB57 | js only (no `mode` option) | — |
 | `@pocketjs/targets/sifli-sf32lb57-epd-gyd7n6` | `sifliSf32lb57EpdGyd7n6` | `sifli-sf32lb57-epd-gyd7n6` | SF32LB57 | js only (no `mode` option); needs `POCKETJS_ROOT` with `Gray8Class` | `sifliSf32lb57EpdGyd7n6Controls`, `sifliSf32lb57EpdGyd7n6Speaker` |
 | `@pocketjs/targets/aic-d125-demo132` | `aicD125Demo132` | `aic-d125-demo132` | D125EDS | js only (no `mode` option) | — |
@@ -35,6 +35,7 @@ dependency.
 | `@pocketjs/targets/pocketbook` | `pocketBook` | `pocketbook` | PocketBook firmware (ARM Linux) | js only (no `compose()`) | — |
 | `@pocketjs/targets/m5stack-cardputer-zero` | `m5stackCardputerZeroHdmi` | `m5stack-cardputer-zero-hdmi` | RP3A0 (Raspberry Pi CM0, Linux KMS) | js only (`compose({ program, host, service })`, no `modules`) | — |
 | `@pocketjs/targets/garmin-nuvi250` | `garminNuvi250` | `garmin-nuvi250` | ARM926 (Garmin firmware) | aot only (no `compose()`) | — |
+| `@pocketjs/targets/trimui-brick` | `trimuiBrick` | `trimui-brick` | Allwinner A133P (NextUI) | js, aot (`compose({ mode, allowHosts })`, no `modules`) | — |
 
 The StickS3 host ID is `m5-sticks3`, not `m5stack-sticks3`; use it for
 `--target` and `pocket-targets-sync --target`. Viewports and capabilities are
@@ -91,12 +92,13 @@ pocket build --deploy -- --dry-run             # print the flash command without
   `--no-run`, `--background/-d`, `--library`/`--no-library`, `--icon`,
   `--kual`, `--dry-run`; PocketBook accepts `--mount/-m`, `--dry-run`; Linux KMS
   accepts `--host/-H`, `--ssh-config`, `--dir`, `--enable`, `--no-run`, `--dry-run`; the nüvi
-  accepts `--mount/-m`, `--dry-run`. Any
+  accepts `--mount/-m`, `--dry-run`; NextUI accepts `--serial/-s`, `--dry-run`. Any
   other argument is an error. `--merged` writes the whole image at `0x0` and erases
   NVS; do not add it unless the user asks for a full erase-and-write.
 - **Do not edit staged output** (`dist/runtime/idf-project/`,
   `aot-workspace/`, `sifli-project/`, `aic-app/`, `kindle-project/`,
-  `pocketbook-project/`, `linux-project/`, `nuvi-project/`, `autolink/`). Every build regenerates it.
+  `pocketbook-project/`, `linux-project/`, `nuvi-project/`, `nextui-project/`,
+  `autolink/`). Every build regenerates it.
   Change the config, the module definition or this package instead.
 - **The first build of a framework version downloads the PocketJS sources.**
   The npm framework has no native sources, so `core/pocketjs-source.ts`
@@ -243,6 +245,8 @@ build is expected.
 | Linux KMS/GLES output, cursor-plane overlay, evdev touch panel (Rust crate) | `kits/linux/rust/pocket_linux_panel/` |
 | nüvi staging, `device.ts` glue, USB storage deploy | `kits/nuvi/adapter.ts`, `flash.ts` |
 | nüvi 250 program: firmware calls, touch, software rendering | `targets/garmin-nuvi250/host/` |
+| NextUI staging, link stubs, Tools pak, adb deploy | `kits/nextui/adapter.ts`, `flash.ts` |
+| TrimUI Brick program and pak launcher | `targets/trimui-brick/host/` |
 | One board's drivers, pins, bring-up | `targets/<board>/bsp/`, `targets/<board>/host/` |
 | One board's peripheral bridge | `targets/<board>/modules/` and its declaration in `targets/<board>/index.ts` |
 | Public exports | `package.json` `exports` and root `index.ts` |

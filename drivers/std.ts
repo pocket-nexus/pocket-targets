@@ -125,5 +125,76 @@ export const imu = defineDriverInterface({
   },
 });
 
+/** Wi-Fi station. */
+export const wifi = defineDriverInterface({
+  id: "wifi",
+  version: 1,
+  description: "Wi-Fi station: join a network, link state",
+  state: {
+    /** 0 off (no network wanted), 1 connecting, 2 connected (has an address), 3 failed (the provider tries again). */
+    status: "i32",
+    /** The network joined or being joined; "" when none. */
+    ssid: "string",
+    /** The station's IPv4 address while connected, dotted; "" otherwise. */
+    ip: "string",
+    /** Signal strength in dBm while connected; 0 otherwise. */
+    rssi: "i32",
+  },
+  events: {
+    /** The station got an address. */
+    connected: "void",
+    /** The link went down or an attempt failed; the value is the provider's reason code (ESP-IDF: `wifi_err_reason_t`). */
+    disconnected: "i32",
+  },
+  methods: {
+    /** The network the next `connect` joins, at most 32 bytes. */
+    setSsid: ["ssid:string"],
+    /** Join the network named by `setSsid` ("" for an open network); `persist` keeps both across reboots. */
+    connect: ["persist:bool", "password:string"],
+    disconnect: [],
+    /** Disconnect and erase the stored network. */
+    forget: [],
+  },
+});
+
+/**
+ * A link that carries text messages to one peer. The firmware's configuration
+ * names the peer and the provider keeps the link open, so the application
+ * needs no address and opens no connection. Messages that arrive are
+ * delivered through `inbox` with acknowledgement, so that none is lost
+ * between frames: read them with `usePeer` from
+ * `@pocketjs/targets/drivers/peer`, not from the raw state.
+ */
+export const peer = defineDriverInterface({
+  id: "peer",
+  version: 1,
+  description: "Text messages to and from one peer that the firmware names",
+  state: {
+    /** 0 the device has no network yet, 1 connecting, 2 open. */
+    status: "i32",
+    /**
+     * The unacknowledged messages, oldest first: `<seq>|` and then `<length>:<text>` per message,
+     * `seq` the number of the first one and `length` in UTF-16 code units. See `drivers/inbox.ts`.
+     */
+    inbox: "string",
+    /** Messages received and sent since boot. */
+    received: "u32",
+    sent: "u32",
+    /** Messages dropped since boot: the link was not open, the inbox or the send queue was full, or one was too long. */
+    dropped: "u32",
+  },
+  events: {
+    opened: "void",
+    /** The open link was lost; the value is a WebSocket close code (1006 without a closing handshake). */
+    closed: "i32",
+  },
+  methods: {
+    /** Send a text message; dropped while the link is not open. */
+    send: ["data:string"],
+    /** The application has handled the inbox up to message `seq`. */
+    ack: ["seq:u32"],
+  },
+});
+
 /** The interfaces in this file, by id. */
-export const standardDrivers = { battery, backlight, tone, haptics, button, power, imu } as const;
+export const standardDrivers = { battery, backlight, tone, haptics, button, power, imu, wifi, peer } as const;
