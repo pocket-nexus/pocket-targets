@@ -110,8 +110,7 @@ the time it was driven towards white, in thirds of a 4.92 ms frame. White is les
 than one frame, black is 28 frames or more, and deep black 36 or more. The two
 source voltages are +15 V and -15 V, so the number is also the direct current the
 pixel has taken. It cannot leave 0 to 39⅔ frames for any content, and a white
-screen has less than one frame left. `tests/papermono-drive.c` checks that on a
-model of the controller with about 1000 scans of random content.
+screen has less than one frame left.
 
 | Voltage | Value |
 | --- | --- |

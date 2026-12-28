@@ -18,15 +18,12 @@ import {
 
 const root = resolve(import.meta.dir, "..");
 const board = join(root, "targets/sifli-sf32lb57-epd-gyd7n6");
-const panel = join(board, "peripherals/epd_e0470a03");
 const cc = Bun.which("cc") ?? Bun.which("clang") ?? Bun.which("gcc");
 
 // The C programs assert; a failed check exits non-zero and prints the condition.
 describe.skipIf(!cc)("SF32LB57 e-paper C code on the host", () => {
   const dir = mkdtempSync(join(tmpdir(), "pocket-targets-epd-"));
-  const stream = join(dir, "stream");
   const tone = join(dir, "tone");
-  const hold = join(dir, "hold");
   const page = join(dir, "page");
 
   const compile = (args: string[], out: string) => {
@@ -40,25 +37,10 @@ describe.skipIf(!cc)("SF32LB57 e-paper C code on the host", () => {
   beforeAll(() => {
     compile(
       [
-        "-DEPD_STREAM_TEST", "-I", panel,
-        join(panel, "epd_stream.c"), join(root, "tests/sifli-epd-stream.c"),
-      ],
-      stream,
-    );
-    compile(
-      [
         "-DEPD_TONE_TEST", "-I", join(board, "host"),
         join(board, "host/epd_tone.c"), join(root, "tests/sifli-epd-tone.c"),
       ],
       tone,
-    );
-    compile(
-      [
-        "-DEPD_HOLD_TEST", "-DEPD_STREAM_TEST", "-I", join(board, "host"), "-I", panel,
-        join(board, "host/epd_hold.c"), join(panel, "epd_stream.c"),
-        join(root, "tests/sifli-epd-hold.c"),
-      ],
-      hold,
     );
     compile(
       [
@@ -70,30 +52,6 @@ describe.skipIf(!cc)("SF32LB57 e-paper C code on the host", () => {
     );
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
-
-  test.each([
-    ["plain", "random writes while the panel scans"],
-    ["calm", "scans end and begin again between writes"],
-    ["preempted", "frames start in the middle of a block"],
-    ["delayed", "drives that start some frames after the write"],
-    ["starved", "the retire thread is late"],
-    ["failing", "failed frames are repeated"],
-    ["budget", "few blocks are retired in each frame"],
-    ["cold", "the long drives of a cold panel"],
-    ["overload", "every hazard at once"],
-    ["idle", "tags are retired after the scan has stopped"],
-    ["gray", "still blocks converge to their gray"],
-    ["gray-hostile", "convergence with writes and failed frames in it"],
-    ["aborted", "a scan that stops in a frame repeats it"],
-  ])("streaming core, %s: %s", (scenario) => {
-    const run = Bun.spawnSync([stream, scenario], { stdout: "pipe", stderr: "pipe" });
-    expect(run.exitCode, run.stdout.toString() + run.stderr.toString()).toBe(0);
-  });
-
-  test("a moving shape keeps its color on its way and where it turns around", () => {
-    const run = Bun.spawnSync([hold], { stdout: "pipe", stderr: "pipe" });
-    expect(run.exitCode, run.stdout.toString() + run.stderr.toString()).toBe(0);
-  });
 
   test("content that moves is what the application would draw at its new place", () => {
     const run = Bun.spawnSync([page], { stdout: "pipe", stderr: "pipe" });

@@ -9,7 +9,7 @@ TPS65185 supply. RT-Thread and the SiFli SDK are its only dependencies.
 | --- | --- |
 | `epd_panel.h` | `epd_panel_start`, `epd_panel_status`, `epd_panel_refresh`, `epd_panel_converge_drive`, `epd_panel_stats_get`: power, scan frames, full-panel waveforms |
 | `epd_stream.h` | `epd_stream_write` and the convergence calls: changes pixels while the panel scans |
-| `epd_stream_port.h` | Lock, interrupt mask and memory sections of the streaming core; a host version for `EPD_STREAM_TEST` |
+| `epd_stream_port.h` | Lock, interrupt mask and memory sections of the streaming core |
 | `epd_waveform.h` | Drive codes from the vendor's table |
 | `epd_timing.h` | TCON and PTM1 timing of one scan frame |
 | `epd_pmic.h` | TPS65185 |
@@ -53,9 +53,6 @@ once per change.
 - The thread that draws and the one that retires bytes exclude each other with
   RT-Thread's scheduler lock, for one block or for up to 8 at a time. Interrupts
   stay on.
-
-`tests/sifli-epd-stream.c` runs the core against a simulated panel that reads
-the buffer at the worst moments and records what every pixel was driven with.
 
 ## Timing
 

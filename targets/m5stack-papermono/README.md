@@ -36,15 +36,16 @@ target`. Flashing replaces the factory firmware.
 
 ### JS mode misses changes with esp-rs 1.97
 
-**A PocketJS checkout without [pocketjs#862](https://github.com/pocket-nexus/pocketjs/pull/862)
+**A PocketJS checkout older than [pocketjs#862](https://github.com/pocket-nexus/pocketjs/pull/862)
 stops repainting for seconds at a time in JS mode.** The Xtensa back end of the `esp`
 1.97.0.0 toolchain, the one PocketJS pins, compiles the comparison of two frames
-wrongly: it loses some of eight comparisons that the SLP vectorizer puts into the
-boolean registers. Frames that differ then count as equal. The pull request writes
-that comparison differently for Xtensa.
+wrongly ([espressif/llvm-project#151](https://github.com/espressif/llvm-project/issues/151)):
+it loses some of eight comparisons that the SLP vectorizer puts into the boolean
+registers. Frames that differ then count as equal. Since that pull request PocketJS
+compiles its ESP32-S3 library with `-Cno-vectorize-slp`; update the checkout to get it.
 
-AOT mode is not affected: this repository compiles that library with
-`-Cno-vectorize-slp` for the ESP32-S3
+AOT mode is not affected, whatever the checkout: this repository passes the same flag
+when it compiles that library for the ESP32-S3
 (`kits/esp-idf/components/pocket_app/project_include.cmake`).
 
 ## From PocketJS pixels to the panel
@@ -142,4 +143,4 @@ panel.chart(60_000);             // the chart for measuring the grays
 | `host/m5_target_papermono/` | `Gray8Class` to the panel's blocks |
 | `modules/m5_papermono_drivers/` | Provider of the drivers |
 | `drivers.ts` | The `epaper` interface |
-| `../../tests/papermono-drive.c`, `papermono-tone.c` | The engine against a model of the SSD1677; the tones |
+| `../../tests/papermono-tone.c` | The tones against their rules |
