@@ -22,11 +22,13 @@ dependency.
 
 | Import | Export | Host ID | Chip | Modes (default first) | Optional modules |
 | --- | --- | --- | --- | --- | --- |
-| `@pocketjs/targets/m5stack-tab5` | `m5stackTab5` | `m5stack-tab5` | ESP32-P4 | js, aot | `m5stackTab5Peripherals` |
+| `@pocketjs/targets/m5stack-tab5` | `m5stackTab5` | `m5stack-tab5` | ESP32-P4 | js, aot | `m5stackTab5Peripherals`, `m5stackTab5Bus` |
 | `@pocketjs/targets/m5stack-corep4x` | `m5stackCoreP4X` | `m5stack-corep4x` | ESP32-P4 | js, aot | — |
 | `@pocketjs/targets/m5stack-papermono` | `m5stackPaperMono` | `m5stack-papermono` | ESP32-S3 | js, aot; needs `POCKETJS_ROOT` with `Gray8Class` | — (`m5stackPaperMonoDrivers` in the base target) |
-| `@pocketjs/targets/m5stack-stopwatch` | `m5stackStopwatch` | `m5stack-stopwatch` | ESP32-S3 | js, aot | — |
-| `@pocketjs/targets/m5stack-sticks3` | `m5stackStickS3` | **`m5-sticks3`** | ESP32-S3 | js, aot | `m5stackStickS3Peripherals` |
+| `@pocketjs/targets/m5stack-stopwatch` | `m5stackStopwatch` | `m5stack-stopwatch` | ESP32-S3 | js, aot | `m5stackStopwatchBus` |
+| `@pocketjs/targets/m5stack-sticks3` | `m5stackStickS3` | **`m5-sticks3`** | ESP32-S3 | js, aot | `m5stackStickS3Peripherals`, `m5stackStickS3Bus` |
+| `@pocketjs/targets/m5stack-cores3` | `m5stackCoreS3` | `m5stack-cores3` (CoreS3, SE and Lite) | ESP32-S3 | js, aot | `m5stackCoreS3Bus`; SE and Lite: `m5stackCoreS3SEBus` |
+| `@pocketjs/targets/m5stack-atoms3r` | `m5stackAtomS3R` | `m5stack-atoms3r` | ESP32-S3 | js, aot | `m5stackAtomS3RBus` |
 | `@pocketjs/targets/m5stack-atoms3` | `m5stackAtomS3` | `m5stack-atoms3` | ESP32-S3 | aot only | `m5stackAtomS3Peripherals` |
 | `@pocketjs/targets/sugarat-esp32s3-round` | `sugaratRound` | `sugarat-esp32s3-round` | ESP32-S3 | js, aot | `espIdfWifi`, `espIdfPeer` (`sugaratRoundDrivers` in the base target) |
 | `@pocketjs/targets/sifli-sf32lb57-mosaicox` | `sifliSf32lb57MosaicoX` | `sifli-sf32lb57-mosaicox` | SF32LB57 | js only (no `mode` option) | — |
@@ -177,6 +179,16 @@ Device functions an app uses on several boards go through driver interfaces
   fields are in the bridge schema with their types.
 - Drivers need the device bridge: composing them for SiFli or ArtInChip
   throws.
+
+### Grove ports
+
+`globalThis.pocketBus` (`drivers/bus.ts`) exists only when the host composes a
+bus module (`m5stack…Bus`, or `espIdfBus({ ports })` for other ESP-IDF
+boards), and only in JS mode. The native side is
+`kits/esp-idf/components/pocket_bus`: `src/wires.c` works the wires on a task
+of its own, `src/bus.c` is the JS object. A change of the operations in
+`drivers/bus.ts` changes `src/wires.h` too; `tests/esp-idf-bus.test.ts` compares
+them and runs `wires.c` on the computer against `tests/esp-idf-bus/fake-idf.h`.
 
 ### Keeping an existing native project (bare mode)
 

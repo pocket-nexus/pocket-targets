@@ -67,6 +67,8 @@ esp_err_t m5_sticks3_pm1_get_gpio_inputs(uint8_t *bits);
 
 /// Grove/Hat 5 V boost output.
 esp_err_t m5_sticks3_pm1_set_ext_output(bool enable);
+/// Switches it on and logs a failure: a PocketJS init hook.
+void m5_sticks3_port_power_init(void);
 esp_err_t m5_sticks3_pm1_set_battery_charge(bool enable);
 esp_err_t m5_sticks3_pm1_get_power_source(uint8_t *sources);
 

@@ -3,29 +3,34 @@ export { std, standardDrivers } from "./drivers/index.ts";
 export {
   connectDevice,
   createEspIdfBoardTarget,
+  espIdfBus,
   espIdfPeer,
   espIdfWifi,
   pocketAppModule,
   type ComposeEspIdfOptions,
   type DeviceHost,
   type EspIdfBoardSpec,
+  type EspIdfBusOptions,
   type EspIdfChip,
   type DeviceNamespace,
 } from "./kits/esp-idf/index.ts";
 export {
   m5stackTab5,
   m5stackTab5Bsp,
+  m5stackTab5Bus,
   m5stackTab5Host,
   m5stackTab5Peripherals,
 } from "./targets/m5stack-tab5/index.ts";
 export {
   m5stackStopwatch,
   m5stackStopwatchBsp,
+  m5stackStopwatchBus,
   m5stackStopwatchHost,
 } from "./targets/m5stack-stopwatch/index.ts";
 export {
   m5stackStickS3,
   m5stackStickS3Bsp,
+  m5stackStickS3Bus,
   m5stackStickS3Peripherals,
 } from "./targets/m5stack-sticks3/index.ts";
 export {
@@ -51,6 +56,13 @@ export {
   m5stackAtomS3Bsp,
   m5stackAtomS3Peripherals,
 } from "./targets/m5stack-atoms3/index.ts";
+export { m5stackAtomS3R, m5stackAtomS3RBus } from "./targets/m5stack-atoms3r/index.ts";
+export {
+  m5stackCoreS3,
+  m5stackCoreS3Bsp,
+  m5stackCoreS3Bus,
+  m5stackCoreS3SEBus,
+} from "./targets/m5stack-cores3/index.ts";
 export { sugaratRound, sugaratRoundBsp, sugaratRoundDrivers } from "./targets/sugarat-esp32s3-round/index.ts";
 export {
   sifliSf32lb57MosaicoX,

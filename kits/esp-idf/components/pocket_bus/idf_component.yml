@@ -1,0 +1,9 @@
+version: "0.1.0"
+description: The Grove ports of a board for drivers in TypeScript (globalThis.pocketBus)
+license: MIT
+targets:
+  - esp32
+  - esp32s3
+  - esp32p4
+dependencies:
+  idf: ">=6.0,<6.3"

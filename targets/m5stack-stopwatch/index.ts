@@ -1,5 +1,6 @@
 import { defineNativeModule } from "../../core/index.ts";
 import { createEspIdfBoardTarget } from "../../kits/esp-idf/adapter.ts";
+import { espIdfBus } from "../../kits/esp-idf/bus.ts";
 
 /** Pure ESP-IDF board support component (`m5_bsp_stopwatch`, no PocketJS dependency). */
 export const m5stackStopwatchBsp = defineNativeModule({
@@ -25,6 +26,20 @@ export const m5stackStopwatchHost = defineNativeModule({
     fields: ["pointerX", "pointerY", "pointerDown"],
   },
 });
+
+/** Switches on the 5 V of the port, which is off after the bring-up. */
+const portPower = defineNativeModule({
+  id: "m5-stopwatch-port-power",
+  root: import.meta.dir,
+  depends: [m5stackStopwatchBsp],
+  hooks: { headers: ["m5_stopwatch/bsp.h"], init: "m5_stopwatch_port_power_init" },
+});
+
+/**
+ * `globalThis.pocketBus` for drivers in TypeScript, on PORT.A: yellow G10,
+ * white G11 (https://docs.m5stack.com/en/core/StopWatch, "HY2.0-4P").
+ */
+export const m5stackStopwatchBus = espIdfBus({ ports: { A: [10, 11] }, depends: [portPower] });
 
 /**
  * Composable M5Stack StopWatch (C152) target (ESP32-S3, 466x466 round AMOLED

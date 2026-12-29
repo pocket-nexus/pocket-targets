@@ -25,3 +25,4 @@ export {
 } from "./flash.ts";
 export { connectDevice, type DeviceHost, type DeviceNamespace } from "./bridge.ts";
 export { espIdfPeer, espIdfWifi, type EspIdfPeerOptions, type EspIdfWifiOptions } from "./net.ts";
+export { espIdfBus, type EspIdfBusOptions } from "./bus.ts";

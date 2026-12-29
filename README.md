@@ -28,6 +28,8 @@ AOT crate.
 | [M5Stack CoreP4X (C157)](./targets/m5stack-corep4x/) | ESP32-P4 rev 3 | 2.64" 480×480 MIPI-DSI, double-buffered | Touch | ✅ default | ✅ | ESP-IDF |
 | [M5Stack StopWatch (C152)](./targets/m5stack-stopwatch/) | ESP32-S3 | 1.75" 466×466 round AMOLED, TE-synced | Touch | ✅ default | ✅ | ESP-IDF |
 | [M5Stack StickS3 (K150)](./targets/m5stack-sticks3/) | ESP32-S3 + 8 MB PSRAM | 1.14" 135×240 IPS | Front and side keys (with peripherals module) | ✅ default | ✅ | ESP-IDF |
+| [M5Stack CoreS3, CoreS3 SE, CoreS3 Lite](./targets/m5stack-cores3/) | ESP32-S3 + 8 MB PSRAM | 2" 320×240 IPS | Touch | ✅ default | ✅ | ESP-IDF |
+| [M5Stack AtomS3R](./targets/m5stack-atoms3r/) | ESP32-S3 + 8 MB PSRAM | 0.85" 128×128 IPS | Screen button | ✅ default | ✅ | ESP-IDF |
 | [M5Stack PaperMono (C153, C153-Lite)](./targets/m5stack-papermono/) | ESP32-S3R8 | 3.97" 480×800 e-paper (SSD1677), 16 tones at about 47 scans a second or 1 bpp differential updates, software-rendered | Touch, KEY1, KEY2 | ✅ default ([needs a PocketJS checkout](./targets/m5stack-papermono/README.md#build-and-flash)) | ✅ (the same) | ESP-IDF |
 | [Sugarat Round Badge](./targets/sugarat-esp32s3-round/) (SDGOODS ESP32-S3) | ESP32-S3R8 | 1.85" 360×360 round ST77916 QSPI LCD, TE-synced | Touch, key (as driver `key`) | ✅ default | ✅ | ESP-IDF |
 | [M5Stack AtomS3 / AtomS3R](./targets/m5stack-atoms3/) | ESP32-S3, PSRAM unused | 0.85" 128×128 IPS | Screen button (with peripherals module) | — | ✅ only | ESP-IDF |
@@ -43,7 +45,8 @@ AOT crate.
 **One AtomS3 image runs on both the AtomS3 and the AtomS3R**: the BSP reads the
 chip package from eFuse at boot and selects that board's pins and chips. The
 AtomS3 target is AOT-only because the QuickJS guest does not fit in internal
-RAM.
+RAM. The AtomS3R has a target of its own that uses its PSRAM and runs JS.
+The CoreS3 and AtomS3R targets have not run on a board yet.
 
 <details>
 <summary><b>Import paths, host IDs and optional modules</b></summary>
@@ -55,6 +58,8 @@ RAM.
 | PaperMono | `@pocketjs/targets/m5stack-papermono` | `m5stackPaperMono` | `m5stack-papermono` | 480×800 | — (drivers in the base target: `battery`, `backlight`, `tone`, `power`, `epaper`) |
 | StopWatch | `@pocketjs/targets/m5stack-stopwatch` | `m5stackStopwatch` | `m5stack-stopwatch` | 466×466 | — |
 | StickS3 | `@pocketjs/targets/m5stack-sticks3` | `m5stackStickS3` | `m5-sticks3` | 135×240 | `m5stackStickS3Peripherals` |
+| CoreS3, SE, Lite | `@pocketjs/targets/m5stack-cores3` | `m5stackCoreS3` | `m5stack-cores3` | 320×240 | `m5stackCoreS3Bus` (CoreS3), `m5stackCoreS3SEBus` (SE, Lite) |
+| AtomS3R | `@pocketjs/targets/m5stack-atoms3r` | `m5stackAtomS3R` | `m5stack-atoms3r` | 128×128 | `m5stackAtomS3RBus` |
 | AtomS3 / AtomS3R | `@pocketjs/targets/m5stack-atoms3` | `m5stackAtomS3` | `m5stack-atoms3` | 128×128 | `m5stackAtomS3Peripherals` |
 | Sugarat Round Badge | `@pocketjs/targets/sugarat-esp32s3-round` | `sugaratRound` | `sugarat-esp32s3-round` | 360×360 | `espIdfWifi` (`wifi`), `espIdfPeer` (`peer`); drivers in the base target: `battery`, `backlight`, `tone`, `power`, `imu`, `key` |
 | MosaicoX | `@pocketjs/targets/sifli-sf32lb57-mosaicox` | `sifliSf32lb57MosaicoX` | `sifli-sf32lb57-mosaicox` | 480×480 | — |
@@ -501,6 +506,38 @@ const battery = useDriver(std.battery);          // @pocketjs/targets/drivers/ru
   `power`, `imu`, `wifi` and `peer`. Other interfaces use a namespaced id such as
   `sugarat.mic` (capability `driver.sugarat.mic`, default instance `mic`).
 
+### Grove ports for drivers in TypeScript (ESP-IDF, JS mode)
+
+A board's bus module installs `globalThis.pocketBus`
+([drivers/bus.ts](./drivers/bus.ts)), on which the drivers of
+`@pocketjs/targets/drivers/m5stack` run: I2C, plain wires, ADC, PWM and WS2812
+lights on the board's Grove ports.
+
+```ts
+host: m5stackCoreS3.compose({ modules: [m5stackCoreS3Bus] }),
+```
+
+| Module | Ports (yellow, white) |
+| --- | --- |
+| `m5stackTab5Bus` | A (G53, G54) |
+| `m5stackStopwatchBus` | A (G10, G11) |
+| `m5stackStickS3Bus` | A (G9, G10), which M5Stack calls PORT.CUSTOM |
+| `m5stackCoreS3Bus` | A (G2, G1), B (G9, G8), C (G17, G18) |
+| `m5stackCoreS3SEBus` | A (G2, G1), also for the CoreS3 Lite |
+| `m5stackAtomS3RBus` | A (G2, G1), which M5Stack calls PORT.CUSTOM |
+
+- The module switches on the 5 V of the ports. A CoreS3 without a battery
+  leaves it off while something else feeds 5 V into a port.
+- One task works the wires, never the application's: `submit` copies the
+  transaction into a queue and its completion comes with a later frame. 32
+  transactions can wait.
+- One I2C controller serves all ports, at 100 kHz, and moves to the port that
+  asks. A wire operation takes the port from I2C, and I2C takes it back. Every
+  step of a script ends with a STOP; a register read uses a repeated START.
+- Two wires can have PWM at a time, from 5 Hz to 1 MHz.
+- `espIdfBus({ ports: { A: [2, 1] }, i2cHz })` from
+  `@pocketjs/targets/kits/esp-idf/bus` makes the module for another board.
+
 ### Wi-Fi and a link to one peer (ESP-IDF)
 
 Two optional modules in `@pocketjs/targets/kits/esp-idf/net` connect an
@@ -589,6 +626,7 @@ yet.**
 | `m5_bsp_stopwatch` | M5Stack StopWatch | [README](./targets/m5stack-stopwatch/bsp/m5_bsp_stopwatch/README.md) |
 | `m5_bsp_papermono` | M5Stack PaperMono | [README](./targets/m5stack-papermono/bsp/m5_bsp_papermono/README.md) |
 | `m5_bsp_sticks3` | M5Stack StickS3 | [README](./targets/m5stack-sticks3/bsp/m5_bsp_sticks3/README.md) |
+| `m5_bsp_cores3` | M5Stack CoreS3 / CoreS3 SE / CoreS3 Lite | [README](./targets/m5stack-cores3/bsp/m5_bsp_cores3/README.md) |
 | `m5_bsp_atoms3` | M5Stack AtomS3 / AtomS3R | [README](./targets/m5stack-atoms3/bsp/m5_bsp_atoms3/README.md) |
 | `sugarat_round_bsp` | Sugarat Round Badge (SDGOODS ESP32-S3) | [README](./targets/sugarat-esp32s3-round/bsp/sugarat_round_bsp/README.md) |
 | `kindle_kpw5_bsp` | Amazon Kindle Paperwhite 5 | [README](./targets/kindle-kpw5/bsp/README.md) |

@@ -114,6 +114,10 @@ typedef struct {
  * voltage across calls. */
 esp_err_t m5_stopwatch_battery_read(m5_stopwatch_battery_t *out);
 esp_err_t m5_stopwatch_power_led(bool on);
+/* 5 V on the Grove port; off after m5_stopwatch_init. */
+esp_err_t m5_stopwatch_set_ext_output(bool on);
+/* Switches it on and logs a failure: a PocketJS init hook. */
+void m5_stopwatch_port_power_init(void);
 /* PM1 power-off; the RTC and the LDO power hold stay on. */
 esp_err_t m5_stopwatch_power_off(void);
 

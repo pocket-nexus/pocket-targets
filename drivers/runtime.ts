@@ -18,6 +18,7 @@ import { registerTexture } from "@pocketjs/framework";
 import { onFrame } from "@pocketjs/framework/solid/lifecycle";
 import type { DeviceHost } from "../kits/esp-idf/bridge.ts";
 import type { DriverInterface, DriverInterfaceSpec } from "../core/driver.ts";
+import { pumpBus } from "./bus.ts";
 import {
   DriverHub,
   type CellFactory,
@@ -65,6 +66,7 @@ export function connectDrivers(legacy?: DeviceHost): void {
   if (connected) throw new Error("connectDrivers() was already called");
   connected = true;
   onFrame(() => {
+    pumpBus();
     const bridge = globalThis.pocketDevice;
     if (!bridge) {
       driverHub.takeRequests(); // no board: nothing can serve native requests
