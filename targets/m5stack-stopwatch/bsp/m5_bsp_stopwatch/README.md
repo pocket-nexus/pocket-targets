@@ -31,7 +31,7 @@ API is `include/m5_stopwatch/bsp.h`. The component has no PocketJS dependency.
 | `src/ioe1.c`, `src/ioe1.h` | Register-level subset of the M5IOE1 I/O expander driver (I2C 0x4F, fallback 0x6F, 400 kHz); one mutex covers each read-modify-write. |
 | `src/co5300.c`, `src/co5300.h` | CO5300 AMOLED controller as an `esp_lcd_panel_t` over a quad-mode `esp_lcd_panel_io_spi` handle. |
 | `src/cst820.c`, `src/cst820.h` | CST820 touch controller as an `esp_lcd_touch` driver (I2C 0x15, 100 kHz). |
-| `src/rx8130.c`, `src/rx8130.h` | RX8130CE RTC (I2C 0x32, 100 kHz). |
+| `src/rx8130.c`, `src/rx8130.h` | RX8130CE RTC (I2C 0x32, 100 kHz). Writes one bit per weekday (bit 0 Sunday) to register 0x13, where the factory driver writes a number; reads take the weekday from the date. |
 | `src/bmi270.c`, `src/bmi270.h` | BMI270 bring-up and raw data read (I2C 0x68, 400 kHz). |
 | `src/bmi270_config.c` | Bosch BMI270 configuration file (8192 bytes), unchanged. |
 | `src/audio.c` | ES8311 codec through `esp_codec_dev`, I2S0 full duplex, speaker amplifier enable. |
