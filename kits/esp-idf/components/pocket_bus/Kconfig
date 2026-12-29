@@ -1,0 +1,20 @@
+menu "PocketJS ports for TypeScript drivers (pocket_bus)"
+
+    config POCKET_BUS_PORTS
+        string "Ports: name:yellow,white;..."
+        default ""
+        help
+            The GPIOs of the signal wires of each port, for example
+            "A:2,1;B:9,8". Yellow is SDA and white is SCL. espIdfBus()
+            (kits/esp-idf/bus.ts) writes it.
+
+    config POCKET_BUS_I2C_HZ
+        int "I2C clock"
+        range 10000 400000
+        default 100000
+
+    config POCKET_BUS_TASK_PRIORITY
+        int "Priority of the task that works the wires"
+        default 6
+
+endmenu

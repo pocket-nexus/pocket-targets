@@ -1,5 +1,6 @@
 import { defineNativeModule } from "../../core/index.ts";
 import { createEspIdfBoardTarget } from "../../kits/esp-idf/adapter.ts";
+import { espIdfBus } from "../../kits/esp-idf/bus.ts";
 
 /** Pure ESP-IDF board support component (`m5_bsp_sticks3`, no PocketJS dependency). */
 export const m5stackStickS3Bsp = defineNativeModule({
@@ -58,6 +59,21 @@ export const m5stackStickS3Peripherals = defineNativeModule({
     events: [{ event: "powerKey", field: "powerClicks", op: "increment" }],
   },
 });
+
+/** Switches on the 5 V of the port, which is off after the bring-up. */
+const portPower = defineNativeModule({
+  id: "m5-sticks3-port-power",
+  root: import.meta.dir,
+  depends: [m5stackStickS3Bsp],
+  hooks: { headers: ["m5_sticks3/pm1.h"], init: "m5_sticks3_port_power_init" },
+});
+
+/**
+ * `globalThis.pocketBus` for drivers in TypeScript. The board's only port,
+ * PORT.CUSTOM, is "A" here: yellow G9, white G10
+ * (https://docs.m5stack.com/en/core/StickS3, "HY2.0-4P").
+ */
+export const m5stackStickS3Bus = espIdfBus({ ports: { A: [9, 10] }, depends: [portPower] });
 
 /**
  * Composable M5Stack StickS3 (K150) target (ESP32-S3, 135x240 IPS, 8 MB PSRAM).

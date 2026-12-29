@@ -41,6 +41,7 @@ static const char *TAG = "m5sw_pm1";
 #define REG_BTN_CFG_1 0x49
 
 #define PWR_CFG_CHG_EN (1 << 0)
+#define PWR_CFG_BOOST_EN (1 << 3)
 #define PWR_CFG_LED_CTRL (1 << 4)
 #define HOLD_CFG_LDO (1 << 5)
 #define I2C_CFG_SLEEP_MASK 0x0F
@@ -189,6 +190,12 @@ esp_err_t m5_stopwatch_pm1_ldo_set_power_hold(bool enable) {
 
 esp_err_t m5_stopwatch_pm1_set_charge_enable(bool enable) {
   return update_reg(REG_PWR_CFG, PWR_CFG_CHG_EN, enable ? PWR_CFG_CHG_EN : 0);
+}
+
+/* M5Unified M5PM1_Class::setExtOutput, Power_Class::setExtOutput. */
+esp_err_t m5_stopwatch_pm1_set_ext_output(bool enable) {
+  return update_reg(REG_PWR_CFG, PWR_CFG_BOOST_EN,
+                    enable ? PWR_CFG_BOOST_EN : 0);
 }
 
 esp_err_t m5_stopwatch_pm1_set_led_en_level(bool level) {

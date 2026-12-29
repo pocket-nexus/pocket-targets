@@ -1,5 +1,6 @@
 import { defineNativeModule } from "../../core/index.ts";
 import { createEspIdfBoardTarget } from "../../kits/esp-idf/adapter.ts";
+import { espIdfBus } from "../../kits/esp-idf/bus.ts";
 
 /** Pure ESP-IDF board support component (`m5_bsp_tab5`, no PocketJS dependency). */
 export const m5stackTab5Bsp = defineNativeModule({
@@ -80,6 +81,13 @@ export const m5stackTab5Peripherals = defineNativeModule({
     ],
   },
 });
+
+/**
+ * `globalThis.pocketBus` for drivers in TypeScript, on PORT.A: yellow G53,
+ * white G54 (https://docs.m5stack.com/en/core/Tab5, "HY2.0-4P"). The board's
+ * bring-up has switched its 5 V on.
+ */
+export const m5stackTab5Bus = espIdfBus({ ports: { A: [53, 54] } });
 
 /**
  * Composable M5Stack Tab5 target (ESP32-P4, 720x1280 MIPI-DSI turned landscape

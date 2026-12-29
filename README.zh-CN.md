@@ -24,6 +24,8 @@
 | [M5Stack CoreP4X (C157)](./targets/m5stack-corep4x/) | ESP32-P4 rev 3 | 2.64" 480×480 MIPI-DSI，双缓冲 | 触摸 | ✅ 默认 | ✅ | ESP-IDF |
 | [M5Stack StopWatch (C152)](./targets/m5stack-stopwatch/) | ESP32-S3 | 1.75" 466×466 圆形 AMOLED，TE 同步 | 触摸 | ✅ 默认 | ✅ | ESP-IDF |
 | [M5Stack StickS3 (K150)](./targets/m5stack-sticks3/) | ESP32-S3 + 8 MB PSRAM | 1.14" 135×240 IPS | 正面与侧面按键（需外设模块） | ✅ 默认 | ✅ | ESP-IDF |
+| [M5Stack CoreS3、CoreS3 SE、CoreS3 Lite](./targets/m5stack-cores3/) | ESP32-S3 + 8 MB PSRAM | 2" 320×240 IPS | 触摸 | ✅ 默认 | ✅ | ESP-IDF |
+| [M5Stack AtomS3R](./targets/m5stack-atoms3r/) | ESP32-S3 + 8 MB PSRAM | 0.85" 128×128 IPS | 屏幕按键 | ✅ 默认 | ✅ | ESP-IDF |
 | [M5Stack PaperMono (C153、C153-Lite)](./targets/m5stack-papermono/) | ESP32-S3R8 | 3.97" 480×800 墨水屏（SSD1677），16 级灰阶（每秒约 47 次扫描）或 1 bpp 差分刷新，软件渲染 | 触摸、KEY1、KEY2 | ✅ 默认（[需要 PocketJS 源码检出](./targets/m5stack-papermono/README.md#build-and-flash)） | ✅（同左） | ESP-IDF |
 | [Sugarat 圆屏徽章](./targets/sugarat-esp32s3-round/)（SDGOODS ESP32-S3） | ESP32-S3R8 | 1.85" 360×360 圆形 ST77916 QSPI LCD，TE 同步 | 触摸、按键（驱动实例 `key`） | ✅ 默认 | ✅ | ESP-IDF |
 | [M5Stack AtomS3 / AtomS3R](./targets/m5stack-atoms3/) | ESP32-S3，不使用 PSRAM | 0.85" 128×128 IPS | 屏幕按键（需外设模块） | — | ✅ 仅 AOT | ESP-IDF |
@@ -49,6 +51,8 @@
 | PaperMono | `@pocketjs/targets/m5stack-papermono` | `m5stackPaperMono` | `m5stack-papermono` | 480×800 | —（基础目标自带驱动：`battery`、`backlight`、`tone`、`power`、`epaper`） |
 | StopWatch | `@pocketjs/targets/m5stack-stopwatch` | `m5stackStopwatch` | `m5stack-stopwatch` | 466×466 | — |
 | StickS3 | `@pocketjs/targets/m5stack-sticks3` | `m5stackStickS3` | `m5-sticks3` | 135×240 | `m5stackStickS3Peripherals` |
+| CoreS3、SE、Lite | `@pocketjs/targets/m5stack-cores3` | `m5stackCoreS3` | `m5stack-cores3` | 320×240 | `m5stackCoreS3Bus`（CoreS3）、`m5stackCoreS3SEBus`（SE、Lite） |
+| AtomS3R | `@pocketjs/targets/m5stack-atoms3r` | `m5stackAtomS3R` | `m5stack-atoms3r` | 128×128 | `m5stackAtomS3RBus` |
 | AtomS3 / AtomS3R | `@pocketjs/targets/m5stack-atoms3` | `m5stackAtomS3` | `m5stack-atoms3` | 128×128 | `m5stackAtomS3Peripherals` |
 | Sugarat 圆屏徽章 | `@pocketjs/targets/sugarat-esp32s3-round` | `sugaratRound` | `sugarat-esp32s3-round` | 360×360 | `espIdfWifi`（`wifi`）、`espIdfPeer`（`peer`）；基础目标自带驱动：`battery`、`backlight`、`tone`、`power`、`imu`、`key` |
 | MosaicoX | `@pocketjs/targets/sifli-sf32lb57-mosaicox` | `sifliSf32lb57MosaicoX` | `sifli-sf32lb57-mosaicox` | 480×480 | — |
@@ -452,6 +456,30 @@ const battery = useDriver(std.battery);          // @pocketjs/targets/drivers/ru
 - `drivers/std.ts` 定义了 `battery`、`backlight`、`tone`、`haptics`、`button`、`power`、`imu`、`wifi` 和 `peer`。
   其他接口使用带命名空间的 id，例如 `sugarat.mic`（能力 `driver.sugarat.mic`，默认实例名 `mic`）。
 
+### 用 TypeScript 驱动 Grove 接口（ESP-IDF，JS 模式）
+
+板子的总线模块会安装 `globalThis.pocketBus`（[drivers/bus.ts](./drivers/bus.ts)），
+`@pocketjs/targets/drivers/m5stack` 里的驱动都跑在它上面：Grove 接口上的 I2C、普通电平、ADC、PWM 和 WS2812 灯。
+
+```ts
+host: m5stackCoreS3.compose({ modules: [m5stackCoreS3Bus] }),
+```
+
+| 模块 | 接口（黄线、白线） |
+| --- | --- |
+| `m5stackTab5Bus` | A（G53、G54） |
+| `m5stackStopwatchBus` | A（G10、G11） |
+| `m5stackStickS3Bus` | A（G9、G10），M5Stack 称为 PORT.CUSTOM |
+| `m5stackCoreS3Bus` | A（G2、G1）、B（G9、G8）、C（G17、G18） |
+| `m5stackCoreS3SEBus` | A（G2、G1），CoreS3 Lite 也用它 |
+| `m5stackAtomS3RBus` | A（G2、G1），M5Stack 称为 PORT.CUSTOM |
+
+- 模块会打开接口的 5 V。没有电池的 CoreS3 在外部已经给接口供 5 V 时不会打开。
+- 单独的任务操作引脚，不占用应用任务：`submit` 只把事务拷进队列，结果随之后的某一帧返回。最多 32 个事务排队。
+- 所有接口共用一个 I2C 控制器（100 kHz），谁用就切到谁。引脚操作会从 I2C 手里拿走接口，I2C 再用时拿回。脚本的每一步都以 STOP 结束，读寄存器用重复 START。
+- 同时最多两根线输出 PWM，5 Hz 到 1 MHz。
+- 其他板子用 `@pocketjs/targets/kits/esp-idf/bus` 的 `espIdfBus({ ports: { A: [2, 1] }, i2cHz })`。
+
 ### Wi-Fi 与对端链路（ESP-IDF）
 
 `@pocketjs/targets/kits/esp-idf/net` 中的两个可选模块，把 ESP-IDF 板子连到网络上的一个程序：
@@ -525,6 +553,7 @@ Bare 模式下的 ESP-IDF 工程还需要在 `autolink.cmake` 之后、`project(
 | `m5_bsp_stopwatch` | M5Stack StopWatch | [README](./targets/m5stack-stopwatch/bsp/m5_bsp_stopwatch/README.md) |
 | `m5_bsp_papermono` | M5Stack PaperMono | [README](./targets/m5stack-papermono/bsp/m5_bsp_papermono/README.md) |
 | `m5_bsp_sticks3` | M5Stack StickS3 | [README](./targets/m5stack-sticks3/bsp/m5_bsp_sticks3/README.md) |
+| `m5_bsp_cores3` | M5Stack CoreS3 / CoreS3 SE / CoreS3 Lite | [README](./targets/m5stack-cores3/bsp/m5_bsp_cores3/README.md) |
 | `m5_bsp_atoms3` | M5Stack AtomS3 / AtomS3R | [README](./targets/m5stack-atoms3/bsp/m5_bsp_atoms3/README.md) |
 | `sugarat_round_bsp` | Sugarat 圆屏徽章（SDGOODS ESP32-S3） | [README](./targets/sugarat-esp32s3-round/bsp/sugarat_round_bsp/README.md) |
 | `kindle_kpw5_bsp` | Amazon Kindle Paperwhite 5 | [README](./targets/kindle-kpw5/bsp/README.md) |

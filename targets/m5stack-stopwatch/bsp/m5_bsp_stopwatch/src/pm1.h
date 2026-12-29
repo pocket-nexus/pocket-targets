@@ -31,6 +31,8 @@ esp_err_t m5_stopwatch_pm1_btn_click_delay_1s(void);
 esp_err_t m5_stopwatch_pm1_wdt_set(uint8_t timeout_sec);
 esp_err_t m5_stopwatch_pm1_ldo_set_power_hold(bool enable);
 esp_err_t m5_stopwatch_pm1_set_charge_enable(bool enable);
+/* 5 V on the Grove port. */
+esp_err_t m5_stopwatch_pm1_set_ext_output(bool enable);
 esp_err_t m5_stopwatch_pm1_set_led_en_level(bool level);
 /* GPIO function, push-pull output with the given level, no pull. */
 esp_err_t m5_stopwatch_pm1_gpio_output(uint8_t pin, bool level);

@@ -1,0 +1,17 @@
+{
+  "format": "pocket-host/2",
+  "id": "m5stack-atoms3r",
+  "platform": "esp-idf",
+  "form": "takeover",
+  "cadences": [30, 60],
+  "display": {
+    "logicalViewports": [[128, 128]],
+    "presentations": ["native"],
+    "rasterDensity": 1,
+    "animation": "repaint"
+  },
+  "panel": {
+    "primary": [128, 128]
+  },
+  "capabilities": ["input.buttons", "text.glyphs.baked"]
+}

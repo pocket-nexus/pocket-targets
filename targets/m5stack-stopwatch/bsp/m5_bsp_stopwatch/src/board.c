@@ -118,6 +118,14 @@ esp_err_t m5_stopwatch_power_led(bool on) {
   return m5_stopwatch_pm1_set_led_en_level(on);
 }
 
+esp_err_t m5_stopwatch_set_ext_output(bool on) {
+  return m5_stopwatch_pm1_set_ext_output(on);
+}
+
+void m5_stopwatch_port_power_init(void) {
+  WARN_ON_ERROR(m5_stopwatch_pm1_set_ext_output(true), "5 V of the port");
+}
+
 esp_err_t m5_stopwatch_power_off(void) { return m5_stopwatch_pm1_shutdown(); }
 
 /* ------------------------------- Display --------------------------------- */

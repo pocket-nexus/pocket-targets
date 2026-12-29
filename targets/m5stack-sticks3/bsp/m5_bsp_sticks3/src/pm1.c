@@ -11,6 +11,7 @@
 #include "m5_sticks3/board.h"
 
 #include "esp_check.h"
+#include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -139,6 +140,13 @@ esp_err_t m5_sticks3_pm1_get_gpio_inputs(uint8_t *bits) {
 
 esp_err_t m5_sticks3_pm1_set_ext_output(bool enable) {
   return m5_sticks3_pm1_bits(PM1_REG_PWR_CFG, PM1_PWR_CFG_BOOST_EN, enable);
+}
+
+void m5_sticks3_port_power_init(void) {
+  const esp_err_t err = m5_sticks3_pm1_set_ext_output(true);
+  if (err != ESP_OK) {
+    ESP_LOGW(TAG, "5 V of the port stays off: %s", esp_err_to_name(err));
+  }
 }
 
 esp_err_t m5_sticks3_pm1_set_battery_charge(bool enable) {
