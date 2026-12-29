@@ -42,7 +42,9 @@ static void expect(int line, int port, uint8_t op, const char *payload,
 #define EXPECT(...) expect(__LINE__, __VA_ARGS__)
 
 int main(void) {
-  puts(wires_init("A:2,1;B:40,30"));
+  const char *ports = wires_init("A:2,1;B:40,30");
+  puts(ports);
+  free((void *)ports); /* the firmware keeps it for ever */
   const int a = wires_port("A"), b = wires_port("B");
   if (a != 0 || b != 1 || wires_port("C") != -1)
     return 1;
