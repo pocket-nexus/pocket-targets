@@ -25,7 +25,9 @@ static const char *TAG = "m5_papermono";
 
 /* M5PM1 power management, 100 kHz. */
 #define PM1_ADDRESS 0x6e
-#define PM1_PWR_SRC 0x04 /* 0: USB, 1: the 5 V port, 2: battery */
+#define PM1_PWR_SRC 0x04 /* one bit per supply, several may be set */
+#define PM1_PWR_SRC_USB (1u << 0)
+#define PM1_PWR_SRC_5V_PORT (1u << 1) /* bit 2: battery */
 #define PM1_PWR_CFG 0x06
 #define PM1_PWR_CFG_ON 0x17 /* charging, DC-DC, LDO and LED supply */
 #define PM1_I2C_CFG 0x09    /* 0: no I2C sleep */
@@ -135,7 +137,7 @@ esp_err_t m5_papermono_battery_read(m5_papermono_battery_t *out) {
   const int above = out->battery_mv - BATTERY_EMPTY_MV;
   const int level = above * 100 / (BATTERY_FULL_MV - BATTERY_EMPTY_MV);
   out->level = (uint8_t)(level < 0 ? 0 : level > 100 ? 100 : level);
-  out->external_power = (source & 7u) < 2u;
+  out->external_power = (source & (PM1_PWR_SRC_USB | PM1_PWR_SRC_5V_PORT)) != 0u;
   return ESP_OK;
 }
 

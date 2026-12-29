@@ -52,7 +52,7 @@ uint8_t m5_papermono_frontlight_get(void);
 typedef struct {
   uint16_t battery_mv;
   uint8_t level; /* 0 to 100 percent, from the voltage */
-  bool external_power;
+  bool external_power; /* USB or the 5 V port, with or without a battery */
 } m5_papermono_battery_t;
 esp_err_t m5_papermono_battery_read(m5_papermono_battery_t *out);
 

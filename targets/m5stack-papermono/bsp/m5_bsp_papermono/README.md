@@ -29,7 +29,7 @@ dependency.
 | `m5_papermono_key(1 or 2)` | True while the key is down |
 | `m5_papermono_touch_read` | One contact in pixels of the portrait screen; from one task, every 8 to 20 ms |
 | `m5_papermono_frontlight_set/get` | 0 to 100 %; the duty is the square of it |
-| `m5_papermono_battery_read` | Voltage, level from the voltage (3.3 to 4.2 V), external power |
+| `m5_papermono_battery_read` | Voltage, level from the voltage (3.3 to 4.2 V), external power (PM1 `PWR_SRC` 0x04, bit 0 USB or bit 1 the 5 V port; bit 2 is the battery) |
 | `m5_papermono_buzzer(hz, volume)` | Square wave, 40 to 12000 Hz; 0 ends it |
 | `m5_papermono_power_off` | The PM1 switches the board off; the picture stays |
 | `m5_papermono_i2c` | The internal bus, for devices this component does not drive |
