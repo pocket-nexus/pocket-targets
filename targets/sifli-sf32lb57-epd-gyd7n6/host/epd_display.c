@@ -454,7 +454,7 @@ static int32_t host_damage(void *context, pocket_rect *out, size_t capacity, siz
 
 bool epd_display_init(void) {
   const epd_panel_config config = {
-      .vcom_mv = EPD_VCOM_MV, .celsius = PANEL_CELSIUS, .keep_alive_ms = KEEP_ALIVE_MS};
+      .fallback_vcom_mv = EPD_VCOM_MV, .celsius = PANEL_CELSIUS, .keep_alive_ms = KEEP_ALIVE_MS};
   epd_tone_init();
   epd_page_init(&drawn);
   memset(kept, 0, sizeof(kept));
@@ -515,6 +515,8 @@ void epd_display_refresh(void) {
   refreshed_at = stream.changed;
   epd_panel_refresh();
 }
+
+bool epd_display_set_vcom(uint32_t mv) { return epd_panel_set_vcom(mv); }
 
 void epd_display_stats_get(epd_display_stats *out) {
   *out = stats;

@@ -10,7 +10,7 @@
 #include "epd_stream.h"
 
 typedef struct {
-  uint16_t vcom_mv;      /* panel VCOM below ground */
+  uint16_t fallback_vcom_mv; /* below ground, for a PMIC without calibration */
   int8_t celsius;        /* temperature the waveforms are chosen for */
   uint32_t keep_alive_ms; /* rails stay up this long after the last frame */
 } epd_panel_config;
@@ -43,6 +43,25 @@ epd_panel_state epd_panel_status(void);
  * at. It starts once the streaming core is quiet; nothing may be written until
  * epd_panel_status returns to EPD_PANEL_READY. */
 void epd_panel_refresh(void);
+/* Change the panel's VCOM, in mV below ground: 1200 to 2800 in steps of 10.
+ * The thread takes the rails down once no frame is scanned, and the next drive
+ * brings them up with the new value; a refresh asked for after this call uses
+ * it. Not stored: epd_panel_start takes the calibration in the PMIC's EEPROM or,
+ * without one, the fallback of its configuration. False when the value is out of
+ * range or the panel has not started. */
+bool epd_panel_set_vcom(uint32_t mv);
+
+typedef enum {
+  EPD_BURN_DONE,    /* the EEPROM has the value, and the panel uses it */
+  EPD_BURN_REFUSED, /* not 1300 to 2800 in steps of 10, or the panel is off */
+  EPD_BURN_BUSY,    /* scanned for 3 s without a pause; nothing was written */
+  EPD_BURN_FAILED,  /* the PMIC did not program or return the value */
+} epd_burn_result;
+
+/* Calibrate the board: write the VCOM of its panel to the PMIC's EEPROM, which
+ * takes 100 writes. For the console or a production test; one caller at a time,
+ * which waits for the result. */
+epd_burn_result epd_panel_burn_vcom(uint32_t mv);
 /* Codes of a convergence batch and their frame count; 0 before the panel is
  * ready. */
 const uint8_t (*epd_panel_converge_drive(uint32_t *frames))[EPD_CONVERGE_CODES];

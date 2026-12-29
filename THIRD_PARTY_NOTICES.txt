@@ -102,7 +102,8 @@ Apache-2.0 (licenses/Apache-2.0.txt):
   peripherals/epd_e0470a03/epd_timing.{h,c}, epd_pmic.{h,c},
   peripherals/aw99703/aw99703.{h,c} (from bsp_frontlight.c) and
   boards/sf32lb57-epd-gyd7n6/bsp_pinmux.c, bsp_lcd_tp.c, bsp_audio.c: changed from
-    https://github.com/OpenSiFli/SiFli-EPD-Platform (commit 9ecfa95c)
+    https://github.com/OpenSiFli/SiFli-EPD-Platform (commit 9ecfa95c;
+    the EEPROM code of epd_pmic.c: 28b4cec0)
   boards/sf32lb57-epd-gyd7n6/bsp_init.c, bsp_power.c, bsp_board.h, board.h,
   hcpu/rtconfig.py: unchanged from customer/boards/sf32lb57-epd_n16r16 of
     https://github.com/OpenSiFli/SiFli-SDK

@@ -7,7 +7,7 @@ TPS65185 supply. RT-Thread and the SiFli SDK are its only dependencies.
 
 | Header | Content |
 | --- | --- |
-| `epd_panel.h` | `epd_panel_start`, `epd_panel_status`, `epd_panel_refresh`, `epd_panel_converge_drive`, `epd_panel_stats_get`: power, scan frames, full-panel waveforms |
+| `epd_panel.h` | `epd_panel_start`, `epd_panel_status`, `epd_panel_refresh`, `epd_panel_set_vcom`, `epd_panel_burn_vcom`, `epd_panel_converge_drive`, `epd_panel_stats_get`: power, scan frames, full-panel waveforms |
 | `epd_stream.h` | `epd_stream_write` and the convergence calls: changes pixels while the panel scans |
 | `epd_transition.h` | Pending white requests and end tags for an update |
 | `epd_stream_port.h` | Lock, interrupt mask and memory sections of the streaming core |
@@ -89,8 +89,20 @@ retire pass during two replays of the list drag in `epaper-mv` was 1.73 ms.
 Up: WAKEUP, registers, PWRUP; the TPS65185 raises VGL, VNEG, VGH and VPOS; when
 all are good, PWRCOM and 10 ms for VCOM. 53 ms in all. Down: PWRCOM, 5 ms,
 PWRUP, 150 ms of discharge, WAKEUP. Three attempts of 120 ms; then every rail is
-off and the thread tries again after a second. Only volatile registers are
-written, never the EEPROM.
+off and the thread tries again after a second.
+
+VCOM comes from the TPS65185's EEPROM. WAKEUP low resets the registers, and the
+chip loads VCOM1 and VCOM2 from the EEPROM as it wakes. `epd_panel_start` holds
+WAKEUP low for 200 ms and reads them before it writes any register. A value from
+1300 to 2800 mV is the board's calibration; otherwise `fallback_vcom_mv` is used.
+A power-up writes VCOM1 and VCOM2 only when the VCOM in use is not the EEPROM's.
+
+- `epd_panel_set_vcom` changes the VCOM in use: the thread waits for the end of
+  the scan and takes the rails down, and the next power-up writes the value.
+- `epd_panel_burn_vcom`, or `epd_vcom burn <mV>` on the console (`epd_vcom.c`),
+  is the only code that writes the EEPROM. With the rails down it writes VCOM1
+  and VCOM2, sets PROG, waits up to 500 ms for PRGC, clears the registers, resets
+  the chip and compares (TI SLVSAQ8G, 8.3.7.2). The EEPROM takes 100 writes.
 
 ## Pins
 

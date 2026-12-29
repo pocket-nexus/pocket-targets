@@ -80,7 +80,7 @@ module as `aicD125Demo132Bsp`.
 | `m5stackStickS3Peripherals` | Front and side keys with ISR timestamps, PM1 battery level, charging and power-key clicks, BMI270 IMU, microphone level, speaker tones, brightness, NVS-backed values |
 | `m5stackAtomS3Peripherals` | Button click / hold as `POCKET_BTN_CIRCLE` / `POCKET_BTN_CROSS`, MPU6886 or BMI270 IMU, IR NEC transmit, I2C scan, Wi-Fi scan, UART monitor, PWM, ADC, USB Serial/JTAG |
 | `kindleKpw5Peripherals` | Battery level/charging/voltage/temp/cycles, EPDC panel temp/VCOM/waveform, E-Ink refresh count/latency/mode/dither/inversion, dual-tone cold/warm frontlight (`frontlight` / `warmth` requests), touch pressure & major radius, system wall clock |
-| `sifliSf32lb57EpdGyd7n6Controls` | Not on the bridge, which SiFli does not have: `setFrontlight` (cool, warm or both), `refreshPanel` and `milliseconds` from `@pocketjs/targets/sifli-sf32lb57-epd-gyd7n6/controls` |
+| `sifliSf32lb57EpdGyd7n6Controls` | Not on the bridge, which SiFli does not have: `setFrontlight` (cool, warm or both), `refreshPanel`, `setVcom` and `milliseconds` from `@pocketjs/targets/sifli-sf32lb57-epd-gyd7n6/controls` |
 | `sifliSf32lb57EpdGyd7n6Speaker` | Not on the bridge either: `playTrack` starts a track of the application at a given time on the speaker, `stopTrack` ends it, from `@pocketjs/targets/sifli-sf32lb57-epd-gyd7n6/speaker` |
 
 </details>

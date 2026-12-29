@@ -4,6 +4,7 @@
 interface Controls {
   frontlight(percent: number, tone: number): boolean;
   refresh(): void;
+  vcom(millivolts: number): boolean;
   milliseconds(): number;
   scrollInterval?(ms: number, lightText: boolean): void;
 }
@@ -24,6 +25,17 @@ export function setFrontlight(percent: number, tone: FrontlightTone = "mixed"): 
 /** Drive every pixel through the panel's full waveform, about 0.6 s: clears ghosting. */
 export function refreshPanel(): void {
   controls()?.refresh();
+}
+
+/**
+ * Try another VCOM than the board's calibration, in millivolts below ground, 1200
+ * to 2800 in steps of 10: 2100 for a label that says -2.10 V. It holds from the
+ * first change after the running ones; call `refreshPanel()` next to redraw the
+ * screen with it. It is not stored: the next start takes the calibration again.
+ * False, and no change, when the value is out of range.
+ */
+export function setVcom(millivolts: number): boolean {
+  return controls()?.vcom(Math.round(millivolts / 10) * 10) ?? false;
 }
 
 /** Space retained vertical moves and optionally ease new strokes into black. */

@@ -17,7 +17,7 @@ still for a second settles on its 16-level gray.
 | Host ID | `sifli-sf32lb57-epd-gyd7n6` |
 | Export | `sifliSf32lb57EpdGyd7n6` from `@pocketjs/targets/sifli-sf32lb57-epd-gyd7n6` |
 | Sound | NS4150B amplifier on the SoC's DAC |
-| Optional modules | `sifliSf32lb57EpdGyd7n6Controls`: frontlight, full refresh and a clock for JavaScript. `sifliSf32lb57EpdGyd7n6Speaker`: a track through the speaker |
+| Optional modules | `sifliSf32lb57EpdGyd7n6Controls`: frontlight, full refresh, VCOM and a clock for JavaScript. `sifliSf32lb57EpdGyd7n6Speaker`: a track through the speaker |
 
 ## Build and flash
 
@@ -216,6 +216,55 @@ enables them only while the list is open.
 power-on: after a stall of more than 0.5 s the host drops the frames it is late
 for, and an application that keeps time with music has to skip them too.
 
+## VCOM
+
+VCOM is the voltage of the panel's common electrode. It differs from panel to
+panel and is on the panel's label. **The board keeps it in the EEPROM of its
+TPS65185, and every firmware takes it from there at start.** The value in use
+is, first to last:
+
+1. what the application set with `setVcom`, until the next start;
+2. the calibration in the EEPROM, a value from 1300 to 2800;
+3. `CONFIG_EPD_VCOM_MV`, 2100 by default, on a board without a calibration. The
+   chip leaves TI with 1250. The console then says `VCOM is not calibrated` at
+   each start.
+
+All values are millivolts below ground: 2100 is −2.10 V.
+
+**Calibrate a board once, before it ships**, on its console at 1,000,000 baud:
+
+```text
+msh />epd_vcom
+VCOM 2100 mV below ground, EEPROM 1250 mV (not calibrated)
+msh />epd_vcom burn 1980
+EEPROM holds 1980 mV
+```
+
+- The driver takes the rails down, programs the EEPROM, resets the chip and
+  compares what it loads. Nothing is written when the EEPROM has the value.
+- **The EEPROM takes 100 writes**, and power must not fail during one.
+- The command waits up to 3 s for the panel to stop scanning, then gives up
+  without writing.
+- SiFli-EPD-Platform reads the same calibration by the same rule.
+
+To compare values by eye before that, an application with the controls module
+can try them:
+
+```ts
+import { refreshPanel, setVcom } from "@pocketjs/targets/sifli-sf32lb57-epd-gyd7n6/controls";
+setVcom(1980);  // -1.98 V; false below 1200 or above 2800
+refreshPanel(); // redraws the screen with it
+```
+
+The value is rounded to the 10 mV steps of the TPS65185; a negative number is
+refused. The rails go down for it once no frame is scanned, which takes 165 ms,
+and the next change brings them up with it. An animation that never lets the
+scan end delays it until `refreshPanel()`, which stops drawing first. Native
+modules call `epd_display_set_vcom` (`epd_display.h`).
+
+For a board that cannot be calibrated, set the fallback with
+`compose({ projConf: ["CONFIG_EPD_VCOM_MV=…"] })`, 1500 to 2500.
+
 ## Speaker
 
 `sifliSf32lb57EpdGyd7n6Speaker` turns on the SDK's audio server and plays one
@@ -240,7 +289,7 @@ add about 60 KB to the firmware.
 
 A module that lists `sifliSf32lb57EpdGyd7n6Host` in `depends` can include
 `sifli_epd_host.h` (runtime, guest, extra input sources) and `epd_display.h`
-(`epd_display_refresh`, `epd_display_stats_get`).
+(`epd_display_refresh`, `epd_display_set_vcom`, `epd_display_stats_get`).
 
 ## Files
 
@@ -258,7 +307,7 @@ A module that lists `sifliSf32lb57EpdGyd7n6Host` in `depends` can include
 | `host/epd_display.{h,c}` | PocketJS display output: strips, moves, convergence, full refresh |
 | `host/main.c` | Firmware entry |
 | `host/psram_code.lds` | Linker script fragment: the engines run from PSRAM |
-| `modules/controls/`, `controls.ts` | Frontlight, full refresh and clock for JavaScript |
+| `modules/controls/`, `controls.ts` | Frontlight, full refresh, VCOM and clock for JavaScript |
 | `modules/speaker/`, `speaker.ts` | The speaker for JavaScript |
 | `boards/sf32lb57-epd-gyd7n6/bsp_audio.c` | Amplifier, changed from `bsp_audio.c` of SiFli-EPD-Platform at 9ecfa95c, Apache-2.0 |
 | `proj.conf` | SDK and PocketJS options |
@@ -279,8 +328,6 @@ A module that lists `sifliSf32lb57EpdGyd7n6Host` in `depends` can include
   Its blend works on the color fields of RGB565, across which a gray does not
   carry. Fills, text, translucent images and the conversion to the panel stay
   on the CPU.
-- `CONFIG_EPD_VCOM_MV` is 2100. Set the value on the panel's label with
-  `compose({ projConf: ["CONFIG_EPD_VCOM_MV=…"] })`.
 
 ## Where a frame's time goes
 

@@ -38,13 +38,13 @@ export const sifliSf32lb57EpdGyd7n6Host = defineNativeModule({
 });
 
 /**
- * Optional: the frontlight, the full refresh and a clock for JavaScript, the
- * functions of `@pocketjs/targets/sifli-sf32lb57-epd-gyd7n6/controls`.
+ * Optional: the frontlight, the full refresh, the panel's VCOM and a clock for
+ * JavaScript, the functions of `@pocketjs/targets/sifli-sf32lb57-epd-gyd7n6/controls`.
  */
 export const sifliSf32lb57EpdGyd7n6Controls = defineNativeModule({
   id: "sifli-sf32lb57-epd-gyd7n6-controls",
   root: import.meta.dir,
-  description: "Frontlight, full refresh and clock as globalThis.epaper",
+  description: "Frontlight, full refresh, VCOM and clock as globalThis.epaper",
   depends: [sifliSf32lb57EpdGyd7n6Host],
   sifli: { sources: ["modules/controls/epd_controls.c"], includeDirs: ["modules/controls"] },
   hooks: { headers: ["epd_controls.h"], onGuestReady: "epd_controls_guest_ready" },

@@ -28,6 +28,15 @@ static JSValue refresh(JSContext *js, JSValueConst self, int argc, JSValueConst 
   return JS_UNDEFINED;
 }
 
+/* epaper.vcom(mv): below ground. A negative number is out of range. */
+static JSValue vcom(JSContext *js, JSValueConst self, int argc, JSValueConst *argv) {
+  (void)self;
+  int32_t mv = 0;
+  if (argc < 1 || JS_ToInt32(js, &mv, argv[0]) != 0)
+    return JS_EXCEPTION;
+  return JS_NewBool(js, epd_display_set_vcom((uint32_t)mv));
+}
+
 /* epaper.milliseconds(): since power-on. */
 static JSValue milliseconds(JSContext *js, JSValueConst self, int argc, JSValueConst *argv) {
   (void)self;
@@ -61,6 +70,7 @@ void epd_controls_guest_ready(void *context, struct JSContext *js) {
       JS_SetPropertyStr(js, controls, "scrollInterval",
                         JS_NewCFunction(js, scroll_interval, "scrollInterval", 2)) < 0 ||
       JS_SetPropertyStr(js, controls, "refresh", JS_NewCFunction(js, refresh, "refresh", 0)) < 0 ||
+      JS_SetPropertyStr(js, controls, "vcom", JS_NewCFunction(js, vcom, "vcom", 1)) < 0 ||
       JS_SetPropertyStr(js, global, "epaper", controls) < 0;
   if (status)
     rt_kprintf("[epd] globalThis.epaper is missing\n");

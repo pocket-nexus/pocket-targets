@@ -53,6 +53,11 @@ void epd_display_presented(void);
 /* Drive every pixel through the panel's full waveform, about 0.6 s, as soon as
  * the running changes end. */
 void epd_display_refresh(void);
+/* Try another VCOM than the board's calibration until the next start: 1200 to
+ * 2800 mV below ground, in steps of 10. It holds from the first drive after the running changes; what is
+ * on the screen keeps its look until epd_display_refresh. False when the value
+ * is out of range. */
+bool epd_display_set_vcom(uint32_t mv);
 void epd_display_stats_get(epd_display_stats *out);
 
 const pocket_display_output_v1 *epd_display_vtable(void);

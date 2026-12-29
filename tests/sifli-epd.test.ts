@@ -6,7 +6,7 @@ import { defineHostConfig, isHostTarget } from "@pocketjs/framework/host-config"
 import { stageSifliProject } from "../kits/sifli/index.ts";
 import { playTrack, stopTrack } from "../targets/sifli-sf32lb57-epd-gyd7n6/speaker.ts";
 import {
-  milliseconds, refreshPanel, setFrontlight, setScrollInterval,
+  milliseconds, refreshPanel, setFrontlight, setScrollInterval, setVcom,
 } from "../targets/sifli-sf32lb57-epd-gyd7n6/controls.ts";
 import {
   SIFLI_SF32LB57_EPD_GYD7N6_BOARD,
@@ -148,6 +148,23 @@ describe("SF32LB57 e-paper target", () => {
       refreshPanel();
       expect(milliseconds()).toBe(1234);
       expect(calls).toEqual([[100, 2], [0, 1], [50, 0], "refresh"]);
+    } finally {
+      delete host.epaper;
+    }
+  });
+
+  test("setting VCOM rounds to the supply's steps and reports a refused value", () => {
+    const host = globalThis as { epaper?: unknown };
+    expect(setVcom(2100)).toBe(false);
+    const calls: number[] = [];
+    host.epaper = { vcom: (mv: number) => { calls.push(mv); return mv >= 1200 && mv <= 2800; } };
+    try {
+      expect(setVcom(2100)).toBe(true);
+      expect(setVcom(1984.6)).toBe(true);
+      // Never clamped: a sign error must not turn into another voltage.
+      expect(setVcom(-2100)).toBe(false);
+      expect(setVcom(2810)).toBe(false);
+      expect(calls).toEqual([2100, 1980, -2100, 2810]);
     } finally {
       delete host.epaper;
     }

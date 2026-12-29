@@ -25,6 +25,7 @@
 #define FRAME_TIMEOUT_MS 100
 #define FAILED_FRAMES_MAX 20u
 #define RETRY_MS 1000
+#define BURN_WAIT_MS 3000
 /* Spread retirement across scans to avoid long interruptions of drawing.
  * The 27-scan grace period plus 42 passes for 836 blocks fits in 81 scans. */
 #define RETIRE_BLOCKS 20u
@@ -39,10 +40,13 @@ static uint32_t target_plane[EPD_HEIGHT * EPD_BLOCK_COLUMNS];
 /* The panel vendor's fast black and white waveform. */
 static const epd_stream_wave wave = {.black = 12, .white = 14, .pre = 2, .delay_max = 4};
 
-static struct rt_semaphore wake;
+static struct rt_semaphore wake, burned;
 static LCDC_HandleTypeDef lcdc = {.Instance = hwp_lcdc1};
 static epd_panel_config config;
 static volatile epd_panel_state status;
+static volatile uint16_t vcom_wanted; /* epd_pmic_vcom is the one in use */
+static volatile uint16_t burn_wanted; /* 0: none */
+static volatile bool burn_done;
 static bool powered;
 static rt_tick_t idle_since;
 static uint8_t (*converge_drive)[EPD_CONVERGE_CODES];
@@ -250,6 +254,32 @@ static void power_off(void) {
   powered = false;
 }
 
+/* The thread takes the request to run it, the caller to give it up. */
+static uint16_t take_burn(void) {
+  const rt_base_t level = rt_hw_interrupt_disable();
+  const uint16_t mv = burn_wanted;
+  burn_wanted = 0;
+  rt_hw_interrupt_enable(level);
+  return mv;
+}
+
+/* The PMIC takes a VCOM as it wakes, so the rails go down for a new one. */
+static void update_vcom(void) {
+  const uint16_t burn = take_burn();
+  if (burn != 0u) {
+    power_off();
+    burn_done = epd_pmic_burn_vcom(burn) == RT_EOK;
+    if (burn_done)
+      vcom_wanted = burn;
+    rt_sem_release(&burned);
+  }
+  const uint16_t wanted = vcom_wanted;
+  if (wanted == epd_pmic_vcom())
+    return;
+  power_off();
+  (void)epd_pmic_set_vcom(wanted); /* epd_panel_set_vcom checked the range */
+}
+
 /* ---- Scanning -------------------------------------------------------------- */
 
 static bool first_frame(void) {
@@ -393,6 +423,8 @@ static void engine(void *parameter) {
       quiesce();
       idle_since = rt_tick_get();
     }
+    if (!scanning)
+      update_vcom();
     if (start_wanted) {
       start_wanted = false;
       if (start_stream()) {
@@ -435,6 +467,7 @@ bool epd_panel_start(const epd_panel_config *with) {
   config = *with;
   HAL_DBG_DWT_Init();
   rt_sem_init(&wake, "epd", 0, RT_IPC_FLAG_FIFO);
+  rt_sem_init(&burned, "epd_burn", 0, RT_IPC_FLAG_FIFO);
   if (!epd_waveform_init() || !prepare_converge()) {
     LOG_E("no waveform");
     return false;
@@ -445,8 +478,9 @@ bool epd_panel_start(const epd_panel_config *with) {
   BSP_LCD_PowerUp();
   configure_controller();
   BSP_EPD_BusIdle();
-  if (epd_pmic_init(config.vcom_mv) != RT_EOK)
+  if (epd_pmic_init(config.fallback_vcom_mv) != RT_EOK)
     return false;
+  vcom_wanted = epd_pmic_vcom();
   HAL_NVIC_SetPriority(LCDC1_IRQn, 2, 0);
   HAL_NVIC_EnableIRQ(LCDC1_IRQn);
   status = EPD_PANEL_CLEARING;
@@ -463,6 +497,29 @@ void epd_panel_refresh(void) {
   status = EPD_PANEL_REFRESHING;
   refresh_wanted = true;
   rt_sem_release(&wake);
+}
+
+bool epd_panel_set_vcom(uint32_t mv) {
+  if (status == EPD_PANEL_OFF || mv < EPD_PMIC_VCOM_MIN_MV || mv > EPD_PMIC_VCOM_MAX_MV)
+    return false;
+  vcom_wanted = (uint16_t)mv;
+  rt_sem_release(&wake);
+  return true;
+}
+
+epd_burn_result epd_panel_burn_vcom(uint32_t mv) {
+  if (status == EPD_PANEL_OFF || mv < EPD_PMIC_CALIBRATED_MIN_MV || mv > EPD_PMIC_VCOM_MAX_MV ||
+      mv % 10u != 0u)
+    return EPD_BURN_REFUSED;
+  burn_wanted = (uint16_t)mv;
+  rt_sem_release(&wake);
+  if (rt_sem_take(&burned, rt_tick_from_millisecond(BURN_WAIT_MS)) != RT_EOK) {
+    if (take_burn() != 0u)
+      return EPD_BURN_BUSY;
+    /* The thread is at it. */
+    (void)rt_sem_take(&burned, RT_WAITING_FOREVER);
+  }
+  return burn_done ? EPD_BURN_DONE : EPD_BURN_FAILED;
 }
 
 const uint8_t (*epd_panel_converge_drive(uint32_t *frames))[EPD_CONVERGE_CODES] {

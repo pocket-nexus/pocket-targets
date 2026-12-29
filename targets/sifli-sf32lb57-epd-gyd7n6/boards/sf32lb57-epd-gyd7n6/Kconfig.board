@@ -31,8 +31,9 @@ config EPD_TPS_PWRUP_PIN
     int
     default 44
 
+# Only for a board whose TPS65185 has no calibration in its EEPROM.
 config EPD_VCOM_MV
-    int "Panel VCOM below ground, mV (on the panel's label)"
+    int "Panel VCOM below ground, mV, on a board that is not calibrated"
     range 1500 2500
     default 2100
 

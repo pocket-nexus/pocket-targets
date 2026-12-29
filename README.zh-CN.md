@@ -71,7 +71,7 @@
 | `m5stackStickS3Peripherals` | 带中断时间戳的正面/侧面按键、PM1 电量、充电状态与电源键点击、BMI270 IMU、麦克风电平、扬声器音调、亮度、NVS 持久化数值 |
 | `m5stackAtomS3Peripherals` | 按键单击 / 长按映射为 `POCKET_BTN_CIRCLE` / `POCKET_BTN_CROSS`、MPU6886 或 BMI270 IMU、红外 NEC 发射、I2C 扫描、Wi-Fi 扫描、UART 监视、PWM、ADC、USB Serial/JTAG |
 | `kindleKpw5Peripherals` | 电量/充电/电压/温度/循环次数、EPDC 面板温度/VCOM/波形、墨水屏刷新次数/耗时/波形模式/抖动/反色状态、双色温冷暖前光（`frontlight` / `warmth` 请求）、触摸压力与接触面积、系统时钟 |
-| `sifliSf32lb57EpdGyd7n6Controls` | 不经过设备桥（SiFli 没有设备桥）：由 `@pocketjs/targets/sifli-sf32lb57-epd-gyd7n6/controls` 提供 `setFrontlight`（冷光、暖光或混合）、`refreshPanel` 与 `milliseconds` |
+| `sifliSf32lb57EpdGyd7n6Controls` | 不经过设备桥（SiFli 没有设备桥）：由 `@pocketjs/targets/sifli-sf32lb57-epd-gyd7n6/controls` 提供 `setFrontlight`（冷光、暖光或混合）、`refreshPanel`、`setVcom` 与 `milliseconds` |
 | `sifliSf32lb57EpdGyd7n6Speaker` | 同样不经过设备桥：由 `@pocketjs/targets/sifli-sf32lb57-epd-gyd7n6/speaker` 提供 `playTrack`（在指定时刻用扬声器播放应用自带的音轨）与 `stopTrack` |
 
 </details>
