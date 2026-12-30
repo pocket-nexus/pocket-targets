@@ -195,6 +195,14 @@ bun add github:pocket-nexus/pocketjs#397d95774faf4f3f15d8ae65ea4e86e2984c6b91 @p
 - 这个提交的 `package.json` 里版本号仍是 0.18.0。
 - 这份源码在 `node_modules` 中占 86 MB。
 
+**每次安装这个提交后，AOT 构建还需要一步。** AOT 编译器用 `platforms/web/pocketjs.wasm` 计算布局，
+npm 包里有这个文件，源码仓库里没有。用 PocketJS 固定的 Rust 版本构建它：
+
+```sh
+rustup toolchain install 1.98.1 --profile minimal --target wasm32-unknown-unknown
+(cd node_modules/@pocketjs/framework && bun tools/wasm.ts)
+```
+
 想使用本包尚未发布的改动时，可以从 Git 安装：`bun add github:pocket-nexus/pocket-targets`。
 
 ### 2. 让应用指向一块板子
@@ -599,6 +607,8 @@ bun install          # 固定提交的 @pocketjs/framework、@types/bun、typesc
 bun test             # 模块依赖图、代码生成、工程生成、源码下载、烧录参数解析
 bun run typecheck    # tsc --noEmit
 ```
+
+AOT 示例还需要 `pocketjs.wasm`，见[安装](#1-安装)。
 
 要针对未发布的 PocketJS 改动测试，把 `node_modules/@pocketjs/framework` 换成指向一份已执行过
 `bun install` 的 PocketJS 源码检出的软链接；之后的构建也会使用这份源码。

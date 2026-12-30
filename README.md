@@ -219,6 +219,16 @@ bun add github:pocket-nexus/pocketjs#397d95774faf4f3f15d8ae65ea4e86e2984c6b91 @p
 - The commit's `package.json` still says 0.18.0.
 - The checkout takes 86 MB in `node_modules`.
 
+**AOT builds need one more step after each install of the commit.** The AOT
+compiler measures layouts with `platforms/web/pocketjs.wasm`, which the npm
+package contains and the repository does not. This builds it with the Rust
+version PocketJS pins:
+
+```sh
+rustup toolchain install 1.98.1 --profile minimal --target wasm32-unknown-unknown
+(cd node_modules/@pocketjs/framework && bun tools/wasm.ts)
+```
+
 To track unreleased changes of this package, install it from Git:
 `bun add github:pocket-nexus/pocket-targets`.
 
@@ -670,6 +680,8 @@ bun install          # @pocketjs/framework at the pinned commit, @types/bun, typ
 bun test             # module DAG, codegen, staging, source download, flash-arg parsing
 bun run typecheck    # tsc --noEmit
 ```
+
+The AOT examples also need `pocketjs.wasm`; see [Install](#1-install).
 
 To test against unreleased PocketJS changes, replace
 `node_modules/@pocketjs/framework` with a symlink to a PocketJS checkout that

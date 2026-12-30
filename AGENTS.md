@@ -52,6 +52,10 @@ release after 0.18.0 contains it. README.md, "Install", lists what fails with
 bun add github:pocket-nexus/pocketjs#397d95774faf4f3f15d8ae65ea4e86e2984c6b91 @pocketjs/targets
 ```
 
+AOT builds also need `pocketjs.wasm`, which the commit does not contain. After
+each install, run `bun tools/wasm.ts` in `node_modules/@pocketjs/framework`
+(Rust 1.98.1 with the target `wasm32-unknown-unknown`).
+
 ### Minimal setup
 
 ```ts
@@ -214,6 +218,7 @@ working ESP-IDF layout.
 | `PocketJS <version> has no platforms/…` | The installed framework release predates that platform. Upgrade `@pocketjs/framework`. |
 | `This PocketJS has no Gray8Class render target` | The SF32LB57 e-paper board and the PaperMono draw in a format newer than PocketJS 0.18.0. Install the commit above, or set `POCKETJS_ROOT` to a checkout whose `pocket_drivers.h` defines `POCKET_PIXEL_FORMAT_GRAY8_CLASS`. |
 | `ENOENT … tools/quickjs-bytecode-compiler.c` | `@pocketjs/framework` 0.18.0 from npm lacks this file; JS mode of the StopWatch, PaperMono, Sugarat and D125 needs it. Install the commit above. |
+| `AOT: the layout oracle … pocketjs.wasm is missing` | PocketJS is installed from a commit. Run `bun tools/wasm.ts` in the directory the message names. |
 | `pocket_app: unable to locate PocketJS (platforms/esp-idf/pocket_runtime)` | A bare-mode ESP-IDF project without `POCKETJS_ROOT`. Run `pocket-targets-sync` and include its `autolink.cmake` before `components.cmake`, or pass `-DPOCKETJS_ROOT`. |
 | `ESP-IDF not found; set IDF_PATH …` | No `idf.py` on `PATH` and no `export.sh` at `$IDF_PATH` or `~/esp/esp-idf`. |
 | `SiFli SDK not found; set SIFLI_SDK …` | Set `SIFLI_SDK` or source the SDK's `export.sh`. |
