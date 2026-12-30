@@ -15,6 +15,6 @@ of the panel.
 The number at the top right is the scans of the panel per second.
 
 ```sh
-export POCKETJS_ROOT=/path/to/pocketjs   # with Gray8Class, see the board's README
-bun $POCKETJS_ROOT/tools/pocket.ts build --deploy -- --port <serial-dev>
+bun install   # in the repository's root: a PocketJS with Gray8Class
+pocket build --deploy -- --port <serial-dev>
 ```

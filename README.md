@@ -28,11 +28,11 @@ AOT crate.
 | [M5Stack CoreP4X (C157)](./targets/m5stack-corep4x/) | ESP32-P4 rev 3 | 2.64" 480×480 MIPI-DSI, double-buffered | Touch | ✅ default | ✅ | ESP-IDF |
 | [M5Stack StopWatch (C152)](./targets/m5stack-stopwatch/) | ESP32-S3 | 1.75" 466×466 round AMOLED, TE-synced | Touch | ✅ default | ✅ | ESP-IDF |
 | [M5Stack StickS3 (K150)](./targets/m5stack-sticks3/) | ESP32-S3 + 8 MB PSRAM | 1.14" 135×240 IPS | Front and side keys (with peripherals module) | ✅ default | ✅ | ESP-IDF |
-| [M5Stack PaperMono (C153, C153-Lite)](./targets/m5stack-papermono/) | ESP32-S3R8 | 3.97" 480×800 e-paper (SSD1677), 16 tones at about 47 scans a second or 1 bpp differential updates, software-rendered | Touch, KEY1, KEY2 | ✅ default ([needs a PocketJS checkout](./targets/m5stack-papermono/README.md#build-and-flash)) | ✅ (the same) | ESP-IDF |
+| [M5Stack PaperMono (C153, C153-Lite)](./targets/m5stack-papermono/) | ESP32-S3R8 | 3.97" 480×800 e-paper (SSD1677), 16 tones at about 47 scans a second or 1 bpp differential updates, software-rendered | Touch, KEY1, KEY2 | ✅ default ([needs a PocketJS newer than 0.18.0](#1-install)) | ✅ (the same) | ESP-IDF |
 | [Sugarat Round Badge](./targets/sugarat-esp32s3-round/) (SDGOODS ESP32-S3) | ESP32-S3R8 | 1.85" 360×360 round ST77916 QSPI LCD, TE-synced | Touch, key (as driver `key`) | ✅ default | ✅ | ESP-IDF |
 | [M5Stack AtomS3 / AtomS3R](./targets/m5stack-atoms3/) | ESP32-S3, PSRAM unused | 0.85" 128×128 IPS | Screen button (with peripherals module) | — | ✅ only | ESP-IDF |
 | [SiFli SF32LB57 MosaicoX](./targets/sifli-sf32lb57-mosaicox/) | SF32LB57 | 480×480 AMOLED, EPIC GPU | Touch, KEY1 | ✅ only | — | SiFli SDK (SCons) |
-| [SiFli SF32LB57 e-paper](./targets/sifli-sf32lb57-epd-gyd7n6/) | SF32LB57 | 4.7" 684×1216 E0470A03 E-Ink, 16 grays, scanned at 85 Hz, drawn as 342×608 at 2×, software-rendered | Touch, KEY1, frontlight, speaker | ✅ only ([needs a PocketJS checkout](./targets/sifli-sf32lb57-epd-gyd7n6/README.md#build-and-flash)) | — | SiFli SDK (SCons) |
+| [SiFli SF32LB57 e-paper](./targets/sifli-sf32lb57-epd-gyd7n6/) | SF32LB57 | 4.7" 684×1216 E0470A03 E-Ink, 16 grays, scanned at 85 Hz, drawn as 342×608 at 2×, software-rendered | Touch, KEY1, frontlight, speaker | ✅ only ([needs a PocketJS newer than 0.18.0](#1-install)) | — | SiFli SDK (SCons) |
 | [ArtInChip D125CxR-DEMO-V1.0](./targets/aic-d125-demo132/) | D125EDS | 7" 1024×600 MIPI-DSI (`ek79007ad`), drawn as 512×300 at 2×, GE2D GPU | 5-point touch (GT911) | ✅ only | — | Luban-Lite (SCons) |
 | [Amazon Kindle Paperwhite 5](./targets/kindle-kpw5/) | MediaTek MT8110 | 6.8" 1236×1648 300 PPI Carta 1200 E-Ink (`hwtcon_v2`), drawn as 618×824 at 2× | 5-point touch (`pt_mt`), power key | ✅ only | — | Kindle Linux (Zig CC + Cargo) |
 | [PocketBook e-readers](./targets/pocketbook/) | ARM Linux, glibc 2.23 | E-Ink through the firmware's inkview library, drawn as 480×272 at 2×, centered and scaled down to fit | Touch, keys | ✅ only | — | inkview (cargo-zigbuild) |
@@ -165,7 +165,7 @@ the adapter derives a new host contract that includes them.
 | PocketBook | [Zig](https://ziglang.org/), [`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild), `libclang`, Rust target `armv7-unknown-linux-gnueabi` |
 | CardputerZero (HDMI) | [Zig](https://ziglang.org/), [`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild), Rust target `aarch64-unknown-linux-gnu`, root SSH access to the board |
 | nüvi 250 | `clang`, `ld.lld`, `llvm-objcopy`, `rust-src` for PocketJS's Rust toolchain; a device with the [nuvi-kit](https://github.com/vuksavic/nuvi-kit) patch `apps` |
-| TrimUI Brick | [Zig](https://ziglang.org/), [`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild), Rust target `aarch64-unknown-linux-gnu`, `adb`, a PocketJS newer than 0.18.0 |
+| TrimUI Brick | [Zig](https://ziglang.org/), [`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild), Rust target `aarch64-unknown-linux-gnu`, `adb`, [a PocketJS newer than 0.18.0](#1-install) |
 
 Rust is needed in both modes: JS builds compile the PocketJS runtime archive
 from source, AOT builds also compile the app library. The build adapters
@@ -185,7 +185,8 @@ version downloads `pocketjs-<version>.tar.gz` from the PocketJS GitHub Release
 release's `pocket-release.json`, and unpacks it to
 `~/.cache/pocketjs/sources/pocketjs-<version>`. Later builds read the cache.
 A `@pocketjs/framework` installed as a PocketJS checkout (`bun link`, a
-`file:` dependency) is used in place, without a download.
+`file:` dependency, a Git commit installed with Bun) is used in place, without
+a download.
 
 | Variable | Effect |
 | --- | --- |
@@ -199,7 +200,26 @@ A `@pocketjs/framework` installed as a PocketJS checkout (`bun link`, a
 bun add @pocketjs/framework @pocketjs/targets
 ```
 
-To track unreleased changes, install from Git instead:
+**Until PocketJS releases a version after 0.18.0, install it from this commit**,
+the one the targets are tested with:
+
+```sh
+bun add github:pocket-nexus/pocketjs#397d95774faf4f3f15d8ae65ea4e86e2984c6b91 @pocketjs/targets
+```
+
+| Board | With `@pocketjs/framework` 0.18.0 from npm |
+| --- | --- |
+| PaperMono, SF32LB57 e-paper | The build stops: no `Gray8Class` render target |
+| StopWatch, Sugarat Round Badge, D125, PaperMono in JS mode | The build stops: the npm package lacks `tools/quickjs-bytecode-compiler.c` ([pocketjs#832](https://github.com/pocket-nexus/pocketjs/issues/832)) |
+| TrimUI Brick | The build stops: no `Evdev::set_axis_buttons` and `Pcm::open_latency` |
+| ESP32-S3 boards in JS mode | The screen [can stop repainting for seconds](./targets/m5stack-papermono/README.md#js-mode-misses-changes-with-esp-rs-197) |
+
+- Use Bun for this. npm leaves the native sources out of a Git dependency, and
+  the build then downloads those of 0.18.0.
+- The commit's `package.json` still says 0.18.0.
+- The checkout takes 86 MB in `node_modules`.
+
+To track unreleased changes of this package, install it from Git:
 `bun add github:pocket-nexus/pocket-targets`.
 
 ### 2. Point the app at a board
@@ -640,13 +660,13 @@ tests/                     bun test suites
 
 ## Development
 
-`devDependencies` install `@pocketjs/framework` from npm with the type
-definitions; the CI workflow runs the same commands.
+`devDependencies` install the PocketJS commit of [Install](#1-install) and the
+type definitions; the CI workflow runs the same commands.
 
 ```sh
 git clone https://github.com/pocket-nexus/pocket-targets.git
 cd pocket-targets
-bun install          # @pocketjs/framework 0.18.0, @types/bun, typescript
+bun install          # @pocketjs/framework at the pinned commit, @types/bun, typescript
 bun test             # module DAG, codegen, staging, source download, flash-arg parsing
 bun run typecheck    # tsc --noEmit
 ```

@@ -10,14 +10,13 @@ round trips. Inspect the paths of the shapes for ghosting before cleaning.
 | Pause / Resume / Replay | Stop, continue or replay the animation |
 | KEY2 or Clean | Pause, clear the panel and redraw the current picture |
 
-Use a PocketJS checkout with `Gray8Class` and the
-[JS repaint fix](../../targets/m5stack-papermono/README.md#js-mode-misses-changes-with-esp-rs-197).
-From this directory, with ESP-IDF active, run
+`bun install` in the repository's root installs a PocketJS with `Gray8Class` and
+the [JS repaint fix](../../targets/m5stack-papermono/README.md#js-mode-misses-changes-with-esp-rs-197).
+Then, from this directory, with ESP-IDF active, run
 
 ```sh
-export POCKETJS_ROOT=/path/to/pocketjs
-bun "$POCKETJS_ROOT/tools/pocket.ts" check
-bun "$POCKETJS_ROOT/tools/pocket.ts" build --deploy -- --port <serial-dev>
+pocket check
+pocket build --deploy -- --port <serial-dev>
 ```
 
 The [host config](./pocket.host.config.ts) selects

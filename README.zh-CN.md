@@ -24,11 +24,11 @@
 | [M5Stack CoreP4X (C157)](./targets/m5stack-corep4x/) | ESP32-P4 rev 3 | 2.64" 480×480 MIPI-DSI，双缓冲 | 触摸 | ✅ 默认 | ✅ | ESP-IDF |
 | [M5Stack StopWatch (C152)](./targets/m5stack-stopwatch/) | ESP32-S3 | 1.75" 466×466 圆形 AMOLED，TE 同步 | 触摸 | ✅ 默认 | ✅ | ESP-IDF |
 | [M5Stack StickS3 (K150)](./targets/m5stack-sticks3/) | ESP32-S3 + 8 MB PSRAM | 1.14" 135×240 IPS | 正面与侧面按键（需外设模块） | ✅ 默认 | ✅ | ESP-IDF |
-| [M5Stack PaperMono (C153、C153-Lite)](./targets/m5stack-papermono/) | ESP32-S3R8 | 3.97" 480×800 墨水屏（SSD1677），16 级灰阶（每秒约 47 次扫描）或 1 bpp 差分刷新，软件渲染 | 触摸、KEY1、KEY2 | ✅ 默认（[需要 PocketJS 源码检出](./targets/m5stack-papermono/README.md#build-and-flash)） | ✅（同左） | ESP-IDF |
+| [M5Stack PaperMono (C153、C153-Lite)](./targets/m5stack-papermono/) | ESP32-S3R8 | 3.97" 480×800 墨水屏（SSD1677），16 级灰阶（每秒约 47 次扫描）或 1 bpp 差分刷新，软件渲染 | 触摸、KEY1、KEY2 | ✅ 默认（[需要高于 0.18.0 的 PocketJS](#1-安装)） | ✅（同左） | ESP-IDF |
 | [Sugarat 圆屏徽章](./targets/sugarat-esp32s3-round/)（SDGOODS ESP32-S3） | ESP32-S3R8 | 1.85" 360×360 圆形 ST77916 QSPI LCD，TE 同步 | 触摸、按键（驱动实例 `key`） | ✅ 默认 | ✅ | ESP-IDF |
 | [M5Stack AtomS3 / AtomS3R](./targets/m5stack-atoms3/) | ESP32-S3，不使用 PSRAM | 0.85" 128×128 IPS | 屏幕按键（需外设模块） | — | ✅ 仅 AOT | ESP-IDF |
 | [SiFli SF32LB57 MosaicoX](./targets/sifli-sf32lb57-mosaicox/) | SF32LB57 | 480×480 AMOLED，EPIC GPU | 触摸、KEY1 | ✅ 仅 JS | — | SiFli SDK（SCons） |
-| [SiFli SF32LB57 墨水屏](./targets/sifli-sf32lb57-epd-gyd7n6/) | SF32LB57 | 4.7" 684×1216 E0470A03 墨水屏，16 级灰阶，85 Hz 扫描，按 342×608 以 2× 绘制，软件渲染 | 触摸、KEY1、前光、扬声器 | ✅ 仅 JS（[需要 PocketJS 源码检出](./targets/sifli-sf32lb57-epd-gyd7n6/README.md#build-and-flash)） | — | SiFli SDK（SCons） |
+| [SiFli SF32LB57 墨水屏](./targets/sifli-sf32lb57-epd-gyd7n6/) | SF32LB57 | 4.7" 684×1216 E0470A03 墨水屏，16 级灰阶，85 Hz 扫描，按 342×608 以 2× 绘制，软件渲染 | 触摸、KEY1、前光、扬声器 | ✅ 仅 JS（[需要高于 0.18.0 的 PocketJS](#1-安装)） | — | SiFli SDK（SCons） |
 | [ArtInChip D125CxR-DEMO-V1.0](./targets/aic-d125-demo132/) | D125EDS | 7" 1024×600 MIPI-DSI（`ek79007ad`），按 2× 绘制为 512×300，GE2D GPU | 5 点触摸（GT911） | ✅ 仅 JS | — | Luban-Lite（SCons） |
 | [Amazon Kindle Paperwhite 5](./targets/kindle-kpw5/) | MediaTek MT8110 | 6.8" 1236×1648 300 PPI Carta 1200 墨水屏（`hwtcon_v2`），按 2× 绘制为 618×824 | 5 点触摸（`pt_mt`）、电源键 | ✅ 仅 JS | — | Kindle Linux（Zig CC + Cargo） |
 | [PocketBook 电子书阅读器](./targets/pocketbook/) | ARM Linux，glibc 2.23 | 墨水屏，经固件的 inkview 库输出；按 2× 绘制 480×272，居中显示，超出屏幕时缩小 | 触摸、按键 | ✅ 仅 JS | — | inkview（cargo-zigbuild） |
@@ -148,7 +148,7 @@ flowchart TB
 | PocketBook | [Zig](https://ziglang.org/)、[`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild)、`libclang`、Rust target `armv7-unknown-linux-gnueabi` |
 | CardputerZero（HDMI） | [Zig](https://ziglang.org/)、[`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild)、Rust target `aarch64-unknown-linux-gnu`、开发板的 root SSH 访问 |
 | nüvi 250 | `clang`、`ld.lld`、`llvm-objcopy`、PocketJS 所用 Rust 工具链的 `rust-src`；打过 [nuvi-kit](https://github.com/vuksavic/nuvi-kit) `apps` 补丁的设备 |
-| TrimUI Brick | [Zig](https://ziglang.org/)、[`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild)、Rust target `aarch64-unknown-linux-gnu`、`adb`、高于 0.18.0 的 PocketJS |
+| TrimUI Brick | [Zig](https://ziglang.org/)、[`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild)、Rust target `aarch64-unknown-linux-gnu`、`adb`、[高于 0.18.0 的 PocketJS](#1-安装) |
 
 两种模式都需要 Rust：JS 构建会从源码编译 PocketJS 运行时静态库，AOT 构建还会编译应用库。
 当 `idf.py` 或 `scons` 不在 `PATH` 中时，构建适配器会自行 source `$IDF_PATH/export.sh`
@@ -163,8 +163,8 @@ npm 包 `@pocketjs/framework` 不包含这些内容。某个 framework 版本第
 PocketJS 的 GitHub Release `v<version>` 下载 `pocketjs-<version>.tar.gz`（0.18.0 为 52.8 MB），
 按该 Release 的 `pocket-release.json` 核对大小和 SHA-256，解压到
 `~/.cache/pocketjs/sources/pocketjs-<version>`。之后的构建直接读缓存。
-以 PocketJS 源码检出形式安装的 `@pocketjs/framework`（`bun link`、`file:` 依赖）会被直接使用，
-不下载。
+以 PocketJS 源码检出形式安装的 `@pocketjs/framework`（`bun link`、`file:` 依赖、用 Bun 安装的
+Git 提交）会被直接使用，不下载。
 
 | 变量 | 作用 |
 | --- | --- |
@@ -178,7 +178,24 @@ PocketJS 的 GitHub Release `v<version>` 下载 `pocketjs-<version>.tar.gz`（0.
 bun add @pocketjs/framework @pocketjs/targets
 ```
 
-想使用尚未发布的改动时，可以改从 Git 安装：`bun add github:pocket-nexus/pocket-targets`。
+**在 PocketJS 发布 0.18.0 之后的版本之前，请安装下面这个提交**，各目标都用它测试：
+
+```sh
+bun add github:pocket-nexus/pocketjs#397d95774faf4f3f15d8ae65ea4e86e2984c6b91 @pocketjs/targets
+```
+
+| 板子 | 使用 npm 上的 `@pocketjs/framework` 0.18.0 时 |
+| --- | --- |
+| PaperMono、SF32LB57 墨水屏 | 构建中止：没有 `Gray8Class` 渲染目标 |
+| StopWatch、Sugarat 圆屏徽章、D125、PaperMono 的 JS 模式 | 构建中止：npm 包缺少 `tools/quickjs-bytecode-compiler.c`（[pocketjs#832](https://github.com/pocket-nexus/pocketjs/issues/832)） |
+| TrimUI Brick | 构建中止：没有 `Evdev::set_axis_buttons` 和 `Pcm::open_latency` |
+| ESP32-S3 板子的 JS 模式 | 画面[可能连续几秒不重绘](./targets/m5stack-papermono/README.md#js-mode-misses-changes-with-esp-rs-197) |
+
+- 请用 Bun 安装。npm 安装 Git 依赖时会去掉原生源码，构建随后会下载 0.18.0 的源码。
+- 这个提交的 `package.json` 里版本号仍是 0.18.0。
+- 这份源码在 `node_modules` 中占 86 MB。
+
+想使用本包尚未发布的改动时，可以从 Git 安装：`bun add github:pocket-nexus/pocket-targets`。
 
 ### 2. 让应用指向一块板子
 
@@ -573,12 +590,12 @@ tests/                     bun test 测试
 
 ## 开发
 
-`devDependencies` 会从 npm 安装 `@pocketjs/framework` 和类型定义；CI 运行的是同样的命令。
+`devDependencies` 会安装[安装](#1-安装)一节中的 PocketJS 提交和类型定义；CI 运行的是同样的命令。
 
 ```sh
 git clone https://github.com/pocket-nexus/pocket-targets.git
 cd pocket-targets
-bun install          # @pocketjs/framework 0.18.0、@types/bun、typescript
+bun install          # 固定提交的 @pocketjs/framework、@types/bun、typescript
 bun test             # 模块依赖图、代码生成、工程生成、源码下载、烧录参数解析
 bun run typecheck    # tsc --noEmit
 ```

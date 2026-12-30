@@ -22,15 +22,17 @@ still for a second settles on its 16-level gray.
 ## Build and flash
 
 **The target draws in `Gray8Class`, which `@pocketjs/framework` 0.18.0 does not
-have.** Until a release has it, name a PocketJS checkout that does and run its
-CLI:
+have.** Until a release has it, an application installs the PocketJS commit named
+in [Install](../../README.md#1-install). In this repository `bun install` does:
 
 ```sh
+bun install
 cd examples/epaper-hello
-export POCKETJS_ROOT=/path/to/pocketjs   # has POCKET_PIXEL_FORMAT_GRAY8_CLASS
-bun $POCKETJS_ROOT/tools/pocket.ts build
-bun $POCKETJS_ROOT/tools/pocket.ts build --deploy -- --port <serial-dev> --with-bootloader
+pocket build
+pocket build --deploy -- --port <serial-dev> --with-bootloader
 ```
+
+`POCKETJS_ROOT` names another checkout.
 
 `--with-bootloader` is needed once, on a board that ran other firmware. An
 older PocketJS stops the build with `This PocketJS has no Gray8Class render

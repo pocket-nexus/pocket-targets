@@ -20,8 +20,9 @@ it. TrimUI's SDL2 has a `mali` video backend that sets up PowerVR's EGL on
 ## Build and deploy
 
 The program needs `Evdev::set_axis_buttons` and `Pcm::open_latency`, which
-PocketJS 0.18.0 does not have. Until a release contains them, `POCKETJS_ROOT`
-names a checkout that does (pocket-nexus/pocketjs#778).
+PocketJS 0.18.0 does not have (pocket-nexus/pocketjs#778). Until a release
+contains them, an application installs the PocketJS commit named in
+[Install](../../README.md#1-install); in this repository `bun install` does.
 
 ```sh
 cd examples/trimui-brick-hello

@@ -24,13 +24,13 @@ dependency.
 | --- | --- | --- | --- | --- | --- |
 | `@pocketjs/targets/m5stack-tab5` | `m5stackTab5` | `m5stack-tab5` | ESP32-P4 | js, aot | `m5stackTab5Peripherals` |
 | `@pocketjs/targets/m5stack-corep4x` | `m5stackCoreP4X` | `m5stack-corep4x` | ESP32-P4 | js, aot | — |
-| `@pocketjs/targets/m5stack-papermono` | `m5stackPaperMono` | `m5stack-papermono` | ESP32-S3 | js, aot; needs `POCKETJS_ROOT` with `Gray8Class` | — (`m5stackPaperMonoDrivers` in the base target) |
+| `@pocketjs/targets/m5stack-papermono` | `m5stackPaperMono` | `m5stack-papermono` | ESP32-S3 | js, aot; needs a PocketJS newer than 0.18.0 | — (`m5stackPaperMonoDrivers` in the base target) |
 | `@pocketjs/targets/m5stack-stopwatch` | `m5stackStopwatch` | `m5stack-stopwatch` | ESP32-S3 | js, aot | — |
 | `@pocketjs/targets/m5stack-sticks3` | `m5stackStickS3` | **`m5-sticks3`** | ESP32-S3 | js, aot | `m5stackStickS3Peripherals` |
 | `@pocketjs/targets/m5stack-atoms3` | `m5stackAtomS3` | `m5stack-atoms3` | ESP32-S3 | aot only | `m5stackAtomS3Peripherals` |
 | `@pocketjs/targets/sugarat-esp32s3-round` | `sugaratRound` | `sugarat-esp32s3-round` | ESP32-S3 | js, aot | `espIdfWifi`, `espIdfPeer` (`sugaratRoundDrivers` in the base target) |
 | `@pocketjs/targets/sifli-sf32lb57-mosaicox` | `sifliSf32lb57MosaicoX` | `sifli-sf32lb57-mosaicox` | SF32LB57 | js only (no `mode` option) | — |
-| `@pocketjs/targets/sifli-sf32lb57-epd-gyd7n6` | `sifliSf32lb57EpdGyd7n6` | `sifli-sf32lb57-epd-gyd7n6` | SF32LB57 | js only (no `mode` option); needs `POCKETJS_ROOT` with `Gray8Class` | `sifliSf32lb57EpdGyd7n6Controls`, `sifliSf32lb57EpdGyd7n6Speaker` |
+| `@pocketjs/targets/sifli-sf32lb57-epd-gyd7n6` | `sifliSf32lb57EpdGyd7n6` | `sifli-sf32lb57-epd-gyd7n6` | SF32LB57 | js only (no `mode` option); needs a PocketJS newer than 0.18.0 | `sifliSf32lb57EpdGyd7n6Controls`, `sifliSf32lb57EpdGyd7n6Speaker` |
 | `@pocketjs/targets/aic-d125-demo132` | `aicD125Demo132` | `aic-d125-demo132` | D125EDS | js only (no `mode` option) | — |
 | `@pocketjs/targets/kindle-kpw5` | `kindleKpw5` | `kindle-kpw5` | MT8110 | js only (no `mode` option) | `kindleKpw5Peripherals` |
 | `@pocketjs/targets/pocketbook` | `pocketBook` | `pocketbook` | PocketBook firmware (ARM Linux) | js only (no `compose()`) | — |
@@ -43,6 +43,14 @@ The StickS3 host ID is `m5-sticks3`, not `m5stack-sticks3`; use it for
 in each `targets/<board>/pocket.host.json`.
 
 ## Using @pocketjs/targets in another project
+
+**Install PocketJS from the commit the targets are tested with**, until a
+release after 0.18.0 contains it. README.md, "Install", lists what fails with
+0.18.0. Use Bun; npm drops the native sources of a Git dependency.
+
+```sh
+bun add github:pocket-nexus/pocketjs#397d95774faf4f3f15d8ae65ea4e86e2984c6b91 @pocketjs/targets
+```
 
 ### Minimal setup
 
@@ -204,7 +212,8 @@ working ESP-IDF layout.
 | `POCKETJS_ROOT=… has no …` | `POCKETJS_ROOT` names a directory without that platform's sources. Point it at a PocketJS checkout, or unset it to use the release download. |
 | `unable to download …` / `… does not match …pocket-release.json` | The source download failed or arrived corrupted; nothing was cached. Retry, set `POCKETJS_RELEASE_BASE_URL` to a mirror, or set `POCKETJS_ROOT`. |
 | `PocketJS <version> has no platforms/…` | The installed framework release predates that platform. Upgrade `@pocketjs/framework`. |
-| `This PocketJS has no Gray8Class render target` | The SF32LB57 e-paper board and the PaperMono draw in a format newer than PocketJS 0.18.0. Set `POCKETJS_ROOT` to a checkout whose `pocket_drivers.h` defines `POCKET_PIXEL_FORMAT_GRAY8_CLASS`. |
+| `This PocketJS has no Gray8Class render target` | The SF32LB57 e-paper board and the PaperMono draw in a format newer than PocketJS 0.18.0. Install the commit above, or set `POCKETJS_ROOT` to a checkout whose `pocket_drivers.h` defines `POCKET_PIXEL_FORMAT_GRAY8_CLASS`. |
+| `ENOENT … tools/quickjs-bytecode-compiler.c` | `@pocketjs/framework` 0.18.0 from npm lacks this file; JS mode of the StopWatch, PaperMono, Sugarat and D125 needs it. Install the commit above. |
 | `pocket_app: unable to locate PocketJS (platforms/esp-idf/pocket_runtime)` | A bare-mode ESP-IDF project without `POCKETJS_ROOT`. Run `pocket-targets-sync` and include its `autolink.cmake` before `components.cmake`, or pass `-DPOCKETJS_ROOT`. |
 | `ESP-IDF not found; set IDF_PATH …` | No `idf.py` on `PATH` and no `export.sh` at `$IDF_PATH` or `~/esp/esp-idf`. |
 | `SiFli SDK not found; set SIFLI_SDK …` | Set `SIFLI_SDK` or source the SDK's `export.sh`. |

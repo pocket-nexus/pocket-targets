@@ -60,7 +60,7 @@ export const m5stackPaperMonoDrivers = defineNativeModule({
 /**
  * Composable M5Stack PaperMono (C153, C153-Lite) target (ESP32-S3R8, 3.97"
  * 480x800 e-paper, FT6336G touch). Supports JS and AOT. The display draws in
- * Gray8Class, which needs `POCKETJS_ROOT` with PocketJS 0.18.0.
+ * Gray8Class, which needs a PocketJS newer than 0.18.0.
  */
 export const m5stackPaperMono = createEspIdfBoardTarget({
   id: "m5stack-papermono",

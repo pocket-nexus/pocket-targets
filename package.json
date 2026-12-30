@@ -113,7 +113,7 @@
     }
   },
   "devDependencies": {
-    "@pocketjs/framework": "0.18.0",
+    "@pocketjs/framework": "github:pocket-nexus/pocketjs#397d95774faf4f3f15d8ae65ea4e86e2984c6b91",
     "@types/bun": "^1.5.0",
     "typescript": "^5.9.3"
   }
