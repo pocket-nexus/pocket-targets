@@ -25,6 +25,7 @@
 | [M5Stack StopWatch (C152)](./targets/m5stack-stopwatch/) | ESP32-S3 | 1.75" 466×466 圆形 AMOLED，TE 同步 | 触摸 | ✅ 默认 | ✅ | ESP-IDF |
 | [M5Stack StickS3 (K150)](./targets/m5stack-sticks3/) | ESP32-S3 + 8 MB PSRAM | 1.14" 135×240 IPS | 正面与侧面按键（需外设模块） | ✅ 默认 | ✅ | ESP-IDF |
 | [M5Stack PaperMono (C153、C153-Lite)](./targets/m5stack-papermono/) | ESP32-S3R8 | 3.97" 480×800 墨水屏（SSD1677），16 级灰阶（每秒约 47 次扫描）或 1 bpp 差分刷新，软件渲染 | 触摸、KEY1、KEY2 | ✅ 默认（[需要高于 0.18.0 的 PocketJS](#1-安装)） | ✅（同左） | ESP-IDF |
+| [M5Stack PaperS3](./targets/m5stack-papers3/) | ESP32-S3R8 + 8 MB Octal PSRAM | 4.7" 540×960 竖屏墨水屏（ED047TC1，纯 C 16 MHz 流式约 40 scans/s + 16 级灰度） | 触摸（GT911） | ✅ 默认 | ✅ | ESP-IDF |
 | [Sugarat 圆屏徽章](./targets/sugarat-esp32s3-round/)（SDGOODS ESP32-S3） | ESP32-S3R8 | 1.85" 360×360 圆形 ST77916 QSPI LCD，TE 同步 | 触摸、按键（驱动实例 `key`） | ✅ 默认 | ✅ | ESP-IDF |
 | [M5Stack AtomS3 / AtomS3R](./targets/m5stack-atoms3/) | ESP32-S3，不使用 PSRAM | 0.85" 128×128 IPS | 屏幕按键（需外设模块） | — | ✅ 仅 AOT | ESP-IDF |
 | [SiFli SF32LB57 MosaicoX](./targets/sifli-sf32lb57-mosaicox/) | SF32LB57 | 480×480 AMOLED，EPIC GPU | 触摸、KEY1 | ✅ 仅 JS | — | SiFli SDK（SCons） |
@@ -49,6 +50,7 @@
 | PaperMono | `@pocketjs/targets/m5stack-papermono` | `m5stackPaperMono` | `m5stack-papermono` | 480×800 | —（基础目标自带驱动：`battery`、`backlight`、`tone`、`power`、`epaper`） |
 | StopWatch | `@pocketjs/targets/m5stack-stopwatch` | `m5stackStopwatch` | `m5stack-stopwatch` | 466×466 | — |
 | StickS3 | `@pocketjs/targets/m5stack-sticks3` | `m5stackStickS3` | `m5-sticks3` | 135×240 | `m5stackStickS3Peripherals` |
+| PaperS3 | `@pocketjs/targets/m5stack-papers3` | `m5stackPaperS3` | `m5stack-papers3` | 540×960 | `espIdfWifi`（`wifi`）、`espIdfPeer`（`peer`）；基础目标自带驱动：`battery`、`imu`、`tone`、`epaper` |
 | AtomS3 / AtomS3R | `@pocketjs/targets/m5stack-atoms3` | `m5stackAtomS3` | `m5stack-atoms3` | 128×128 | `m5stackAtomS3Peripherals` |
 | Sugarat 圆屏徽章 | `@pocketjs/targets/sugarat-esp32s3-round` | `sugaratRound` | `sugarat-esp32s3-round` | 360×360 | `espIdfWifi`（`wifi`）、`espIdfPeer`（`peer`）；基础目标自带驱动：`battery`、`backlight`、`tone`、`power`、`imu`、`key` |
 | MosaicoX | `@pocketjs/targets/sifli-sf32lb57-mosaicox` | `sifliSf32lb57MosaicoX` | `sifli-sf32lb57-mosaicox` | 480×480 | — |
@@ -551,6 +553,7 @@ Bare 模式下的 ESP-IDF 工程还需要在 `autolink.cmake` 之后、`project(
 | `m5_bsp_papermono` | M5Stack PaperMono | [README](./targets/m5stack-papermono/bsp/m5_bsp_papermono/README.md) |
 | `m5_bsp_sticks3` | M5Stack StickS3 | [README](./targets/m5stack-sticks3/bsp/m5_bsp_sticks3/README.md) |
 | `m5_bsp_atoms3` | M5Stack AtomS3 / AtomS3R | [README](./targets/m5stack-atoms3/bsp/m5_bsp_atoms3/README.md) |
+| `m5_bsp_papers3` | M5Stack PaperS3 | [README](./targets/m5stack-papers3/bsp/m5_bsp_papers3/README.md) |
 | `sugarat_round_bsp` | Sugarat 圆屏徽章（SDGOODS ESP32-S3） | [README](./targets/sugarat-esp32s3-round/bsp/sugarat_round_bsp/README.md) |
 | `kindle_kpw5_bsp` | Amazon Kindle Paperwhite 5 | [README](./targets/kindle-kpw5/bsp/README.md) |
 

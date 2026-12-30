@@ -133,3 +133,17 @@ Derived from ArtInChip Luban-Lite 1.3.3 (commit 8e0607f7,
 target/configs/d12p_demo132-nor_rt-thread_helloworld_defconfig), Apache-2.0.
 
 SPDX-FileCopyrightText: 2022-2026 ArtInChip Technology Co., Ltd
+
+targets/m5stack-papers3/bsp/m5_bsp_papers3
+------------------------------------------
+  - src/epd.c: ED047TC1 pinout, i80 bus timing, and per-pixel waveform LUTs
+    adapted from LovyanGFX / M5GFX (Bus_EPD.inl, Panel_EPD.inl, m5papers3.json),
+    BSD-2-Clause / FreeBSD (licenses/LovyanGFX-FreeBSD.txt),
+    Copyright (c) 2020 lovyan03
+  - src/bmi270_config.c: Bosch Sensortec BMI270 SensorAPI (v2.113.0, commit
+    41129fcfe39c583ee5462d79195741945d51c1fe), BSD-3-Clause,
+    Copyright (c) 2023 Bosch Sensortec GmbH
+  - src/bmi270.c, src/bmi270.h: register sequence from Bosch BMI270 SensorAPI
+    (BSD-3-Clause) and sensor settings from lbuque/BMI270_BMM150_Sensor 0.1.2
+    (commit ae8bc480bca638d3458e65d5e9a4fff4270c1430), MIT
+    (adapted from targets/m5stack-sticks3/bsp/m5_bsp_sticks3/src/bmi270*)

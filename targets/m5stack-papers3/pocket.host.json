@@ -1,0 +1,21 @@
+{
+  "format": "pocket-host/2",
+  "id": "m5stack-papers3",
+  "platform": "esp-idf",
+  "form": "takeover",
+  "cadences": [20, 60],
+  "display": {
+    "logicalViewports": [[540, 960]],
+    "presentations": ["native"],
+    "rasterDensity": 1,
+    "animation": "still"
+  },
+  "panel": {
+    "primary": [540, 960]
+  },
+  "capabilities": ["input.touch", "text.glyphs.baked"],
+  "bytecode": {
+    "engine": "esp-idf-quickjs-ng-0.14.0",
+    "source": "keep"
+  }
+}

@@ -29,6 +29,7 @@ AOT crate.
 | [M5Stack StopWatch (C152)](./targets/m5stack-stopwatch/) | ESP32-S3 | 1.75" 466×466 round AMOLED, TE-synced | Touch | ✅ default | ✅ | ESP-IDF |
 | [M5Stack StickS3 (K150)](./targets/m5stack-sticks3/) | ESP32-S3 + 8 MB PSRAM | 1.14" 135×240 IPS | Front and side keys (with peripherals module) | ✅ default | ✅ | ESP-IDF |
 | [M5Stack PaperMono (C153, C153-Lite)](./targets/m5stack-papermono/) | ESP32-S3R8 | 3.97" 480×800 e-paper (SSD1677), 16 tones at about 47 scans a second or 1 bpp differential updates, software-rendered | Touch, KEY1, KEY2 | ✅ default ([needs a PocketJS newer than 0.18.0](#1-install)) | ✅ (the same) | ESP-IDF |
+| [M5Stack PaperS3](./targets/m5stack-papers3/) | ESP32-S3R8 + 8 MB Octal PSRAM | 4.7" 540×960 portrait E-Ink (ED047TC1, pure-C 16 MHz streaming ~40 scans/s + 16-level grayscale) | Touch (GT911) | ✅ default | ✅ | ESP-IDF |
 | [Sugarat Round Badge](./targets/sugarat-esp32s3-round/) (SDGOODS ESP32-S3) | ESP32-S3R8 | 1.85" 360×360 round ST77916 QSPI LCD, TE-synced | Touch, key (as driver `key`) | ✅ default | ✅ | ESP-IDF |
 | [M5Stack AtomS3 / AtomS3R](./targets/m5stack-atoms3/) | ESP32-S3, PSRAM unused | 0.85" 128×128 IPS | Screen button (with peripherals module) | — | ✅ only | ESP-IDF |
 | [SiFli SF32LB57 MosaicoX](./targets/sifli-sf32lb57-mosaicox/) | SF32LB57 | 480×480 AMOLED, EPIC GPU | Touch, KEY1 | ✅ only | — | SiFli SDK (SCons) |
@@ -55,6 +56,7 @@ RAM.
 | PaperMono | `@pocketjs/targets/m5stack-papermono` | `m5stackPaperMono` | `m5stack-papermono` | 480×800 | — (drivers in the base target: `battery`, `backlight`, `tone`, `power`, `epaper`) |
 | StopWatch | `@pocketjs/targets/m5stack-stopwatch` | `m5stackStopwatch` | `m5stack-stopwatch` | 466×466 | — |
 | StickS3 | `@pocketjs/targets/m5stack-sticks3` | `m5stackStickS3` | `m5-sticks3` | 135×240 | `m5stackStickS3Peripherals` |
+| PaperS3 | `@pocketjs/targets/m5stack-papers3` | `m5stackPaperS3` | `m5stack-papers3` | 540×960 | `espIdfWifi` (`wifi`), `espIdfPeer` (`peer`); drivers in the base target: `battery`, `imu`, `tone`, `epaper` |
 | AtomS3 / AtomS3R | `@pocketjs/targets/m5stack-atoms3` | `m5stackAtomS3` | `m5stack-atoms3` | 128×128 | `m5stackAtomS3Peripherals` |
 | Sugarat Round Badge | `@pocketjs/targets/sugarat-esp32s3-round` | `sugaratRound` | `sugarat-esp32s3-round` | 360×360 | `espIdfWifi` (`wifi`), `espIdfPeer` (`peer`); drivers in the base target: `battery`, `backlight`, `tone`, `power`, `imu`, `key` |
 | MosaicoX | `@pocketjs/targets/sifli-sf32lb57-mosaicox` | `sifliSf32lb57MosaicoX` | `sifli-sf32lb57-mosaicox` | 480×480 | — |
@@ -620,6 +622,7 @@ yet.**
 | `m5_bsp_papermono` | M5Stack PaperMono | [README](./targets/m5stack-papermono/bsp/m5_bsp_papermono/README.md) |
 | `m5_bsp_sticks3` | M5Stack StickS3 | [README](./targets/m5stack-sticks3/bsp/m5_bsp_sticks3/README.md) |
 | `m5_bsp_atoms3` | M5Stack AtomS3 / AtomS3R | [README](./targets/m5stack-atoms3/bsp/m5_bsp_atoms3/README.md) |
+| `m5_bsp_papers3` | M5Stack PaperS3 | [README](./targets/m5stack-papers3/bsp/m5_bsp_papers3/README.md) |
 | `sugarat_round_bsp` | Sugarat Round Badge (SDGOODS ESP32-S3) | [README](./targets/sugarat-esp32s3-round/bsp/sugarat_round_bsp/README.md) |
 | `kindle_kpw5_bsp` | Amazon Kindle Paperwhite 5 | [README](./targets/kindle-kpw5/bsp/README.md) |
 
