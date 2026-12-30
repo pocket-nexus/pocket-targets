@@ -23,6 +23,7 @@ idf_component_register(
         esp_driver_usb_serial_jtag
         freertos
         log
+        vfs
     REQUIRED_IDF_TARGETS esp32s3
 )
 # The repository warning rule (AGENTS.md). pocket_strict_warnings comes from
