@@ -34,7 +34,7 @@ static int32_t descriptor(void *context, pocket_display_descriptor *out) {
     .pixel_format = POCKET_PIXEL_FORMAT_RGB565,
     .stride_bytes = (size_t)d->width * 2,
     .target_kind = POCKET_TARGET_CPU_VISIBLE,
-    .flags = 0,
+    .flags = POCKET_DISPLAY_PARTIAL_REFRESH | POCKET_DISPLAY_FRAME_STORAGE,
     .refresh_width = d->width,
     .refresh_height = d->height,
     .window_x_alignment = 1,
@@ -107,8 +107,18 @@ static uint32_t vsync(void *context) {
   return POCKET_VSYNC_NONE;
 }
 
+/* The surface keeps its pixels from frame to frame, so the runtime paints only what changed. */
+static int32_t frame_identity(void *context, pocket_buffer_identity *out) {
+  pocket_dsi_display *d = context;
+  if (!d || !out || out->struct_size < offsetof(pocket_buffer_identity, generation) + sizeof out->generation)
+    return POCKET_STATUS_INVALID;
+  out->buffer = d->id;
+  out->generation = 1;
+  return 0;
+}
+
 static const pocket_display_output_v1 DISPLAY_API = {sizeof DISPLAY_API, descriptor, acquire,
-  flush, wait, vsync, NULL, NULL, NULL, NULL};
+  flush, wait, vsync, frame_identity, NULL, NULL, NULL};
 
 const pocket_display_output_v1 *pocket_dsi_display_vtable(void) { return &DISPLAY_API; }
 
