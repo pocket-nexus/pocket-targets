@@ -78,6 +78,9 @@ static int32_t flush(void *context, const pocket_rect *regions, size_t count, ui
 #ifdef POCKET_PROFILE
   uint32_t start = profile_now();
 #endif
+#ifdef POCKET_PROFILE
+  if (d->screen) for (size_t i = 0; i < count; i++) profile_damage(regions[i].width * regions[i].height);
+#endif
   for (size_t i = 0; i < count && d->screen; i++) {
     const pocket_rect *r = &regions[i];
     int32_t rect[4] = {(int32_t)r->x, (int32_t)r->y, (int32_t)(r->x + r->width), (int32_t)(r->y + r->height)};

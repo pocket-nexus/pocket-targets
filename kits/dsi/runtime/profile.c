@@ -24,6 +24,7 @@ static uint32_t last;
 static uint32_t window_start;
 static uint32_t sum[PROFILE_PHASES];
 static uint32_t frames;
+static uint32_t damage_sum;
 
 static void glyph(uint16_t *screen, int x, int y, int glyph_index, int scale, uint16_t color) {
   for (int r = 0; r < 5; r++)
@@ -59,6 +60,8 @@ void profile_start(void) {
 }
 
 uint32_t profile_now(void) { return cpuGetTiming(); }
+
+void profile_damage(uint32_t pixels) { damage_sum += pixels; }
 
 void profile_add(int phase, uint32_t start) {
   sum[phase] += cpuGetTiming() - start;
@@ -96,6 +99,8 @@ void profile_frame(uint16_t *bottom) {
   }
   number(bottom, 8, 34 + PROFILE_PHASES * 26, (total_us + 50) / 100, RGB15(31, 31, 31) | BIT(15));
 
+  number(bottom, 8, 34 + PROFILE_PHASES * 26 + 20, (damage_sum / PROFILE_WINDOW) / 100, RGB15(31, 0, 0) | BIT(15));
+  damage_sum = 0;
   frames = 0;
   window_start = cpuGetTiming();
   last = window_start;
