@@ -1,4 +1,13 @@
-export { createDsiTarget, moduleInputs, writeModuleDispatcher, type ComposeDsiOptions, type DsiHostTarget, type DsiTargetSpec } from "./adapter.ts";
+export {
+  assertComposable,
+  createDsiTarget,
+  moduleInputs,
+  writeModuleDispatcher,
+  type ComposeDsiOptions,
+  type DsiHostTarget,
+  type DsiTargetSpec,
+} from "./adapter.ts";
+export { containerEngine } from "./native.ts";
 export { bannerCrc16, writeBannerTitle } from "./banner.ts";
 export {
   DSI_BUNDLE_CAPACITY,

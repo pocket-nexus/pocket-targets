@@ -790,6 +790,13 @@ export function generateAutolinkArtifacts(
     return files;
   }
 
+  if (platform === "dsi") {
+    // The ROM's make compiles the dispatcher beside the sources of the composed modules.
+    files.set("pocket_modules_gen.h", dispatcher.header);
+    files.set("pocket_modules_gen.c", dispatcher.source);
+    return files;
+  }
+
   // platform === "cargo"
   const crates: Record<string, string> = {};
   const features: string[] = [];

@@ -63,11 +63,11 @@ export function writeBundleSlot(rom: Uint8Array, bundle: Uint8Array): Uint8Array
 }
 
 /** The DSi ROM the generic runtime becomes for this application. */
-export async function repackDsi(input: RepackInput): Promise<Uint8Array> {
+export async function repackDsi(input: RepackInput, target: string = DSI_RUNTIME_TARGET): Promise<Uint8Array> {
   // The framework is an optional peer: it is loaded here, when a ROM is packed, and not when the target is imported.
   const { admitRepackBundle, checkIdentity, readRuntime } = await import("@pocketjs/framework/repack");
   checkIdentity(input.identity);
-  const runtime = await readRuntime(input.runtime, DSI_RUNTIME_TARGET);
+  const runtime = await readRuntime(input.runtime, target);
   const rom = input.runtime.get(DSI_RUNTIME_FILE);
   if (!rom || !(DSI_RUNTIME_FILE in runtime.files)) {
     throw new Error(`repack dsi: the runtime has no ${DSI_RUNTIME_FILE}`);
