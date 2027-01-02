@@ -33,10 +33,13 @@ void pocket_host_free(void *pointer, size_t size, size_t alignment) {
 
 void pocket_host_panic(const char *message, size_t length) {
   fwrite(message, 1, length, stderr);
+  fputc('\n', stderr);
+  fflush(stderr);
   abort();
 }
 
 void pocket_host_log(int32_t level, const char *message, size_t length) {
   (void)level;
   fwrite(message, 1, length, stderr);
+  fputc('\n', stderr);
 }
