@@ -1,13 +1,12 @@
 /* SPDX-License-Identifier: MIT */
-/* Nintendo DSi (ARM9, libnds) PocketJS host over the C SDK archive.
+/* Nintendo DSi (ARM9, libnds) PocketJS host over the C SDK archive. See README.md.
  *
- * The runtime draws both screens through CPU displays (kits/dsi/runtime/display.c): the top
- * screen is the application's; the bottom screen's display owns its surface but writes no
- * screen, so the bottom screen is the host's (the profile overlay, or black). One
- * pocket_runtime_tick per vblank is the whole frame: advance, software render, and the flush
- * that converts the changed rectangles into VRAM. The application bundle comes from the ROM's
- * slot (bundle.c). The ROM is DSi-only (unit code 0x03): the runtime's code needs the DSi's
- * second load region. */
+ * The runtime draws both screens through CPU displays (kits/dsi/runtime/display.c). The top screen
+ * is the application's. The bottom screen's display owns its surface but writes no pixels, so the
+ * bottom screen is the host's: the profile overlay in PROFILE=1 builds, otherwise black. Each vblank
+ * runs one frame: advance the core and the guest, then present, whose flush converts the changed
+ * rectangles into VRAM. The application bundle comes from the ROM's slot (kits/dsi/runtime/bundle.c).
+ * The ROM is DSi-only (unit code 0x03): the runtime's code needs the DSi's second load region. */
 #include <nds.h>
 #include <stdio.h>
 #include <string.h>

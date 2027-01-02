@@ -1,5 +1,5 @@
 // Nintendo DSi (ARM9, libnds). The DSi-only ROM runs PocketJS's runtime over the C SDK archive;
-// kits/dsi builds it, and `pocket pack` writes applications into it. README.md holds the device's facts.
+// kits/dsi builds it, and `pocket pack` writes applications into it. See README.md.
 import { createDsiTarget } from "../../kits/dsi/index.ts";
 
 export const nintendoDsi = createDsiTarget({
