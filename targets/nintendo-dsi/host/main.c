@@ -37,19 +37,11 @@ static uint8_t top_pixels[WIDTH * HEIGHT * 2] __attribute__((aligned(4)));
 static uint8_t bottom_pixels[WIDTH * HEIGHT * 2] __attribute__((aligned(4)));
 __attribute__((used, noinline)) int host_main(void);
 
+/* kits/dsi/runtime/start.S: runs host_main with sp at the top of host_stack. */
+int pocket_dsi_run_on_stack(uintptr_t top, int (*fn)(void));
+
 int main(void) {
-  int result;
-  uintptr_t top = (uintptr_t)(host_stack + sizeof host_stack);
-  __asm__ volatile(
-    "mov r4, sp\n\t"
-    "mov sp, %1\n\t"
-    "bl host_main\n\t"
-    "mov sp, r4\n\t"
-    "mov %0, r0\n\t"
-    : "=r"(result)
-    : "r"(top)
-    : "r0", "r1", "r2", "r3", "r4", "r12", "lr", "cc", "memory");
-  return result;
+  return pocket_dsi_run_on_stack((uintptr_t)(host_stack + sizeof host_stack), host_main);
 }
 
 /* A failure is logged to stderr (no console on the DS, so this is for harnesses) and shows a yellow
@@ -122,6 +114,7 @@ __attribute__((used, noinline)) int host_main(void) {
       pocket_runtime_add_input_source(runtime, pocket_dsi_input_source_vtable(), &input))
     goto done;
 
+  pocket_modules_init();
   pocket_dsi_poll_input(&input);
   snprintf(failure, sizeof failure, "Package admission or guest boot failed");
   if (pocket_runtime_boot_deferred(runtime)) {
@@ -130,6 +123,7 @@ __attribute__((used, noinline)) int host_main(void) {
   }
   snprintf(failure, sizeof failure, "First frame failed");
   if (pocket_runtime_present(runtime) || pocket_runtime_complete_presentation(runtime)) goto done;
+  pocket_modules_after_frame(NULL, POCKET_STATUS_OK);
 
   profile_start();
   while (pmMainLoop()) {
@@ -137,11 +131,18 @@ __attribute__((used, noinline)) int host_main(void) {
     profile_split(PROFILE_WAIT);
     pocket_dsi_poll_input(&input);
     profile_split(PROFILE_INPUT);
-    snprintf(failure, sizeof failure, "Runtime frame failed");
-    if (pocket_runtime_advance(runtime)) goto done;
+    pocket_modules_before_frame(NULL);
+    if (pocket_runtime_advance(runtime)) {
+      snprintf(failure, sizeof failure, "Runtime advance failed");
+      goto done;
+    }
     profile_split(PROFILE_ADVANCE);
-    if (pocket_runtime_present(runtime)) goto done;
+    if (pocket_runtime_present(runtime)) {
+      snprintf(failure, sizeof failure, "Runtime present failed");
+      goto done;
+    }
     profile_split(PROFILE_PRESENT);
+    pocket_modules_after_frame(NULL, POCKET_STATUS_OK);
     profile_frame(BG_GFX_SUB);
   }
   result = 0;

@@ -63,7 +63,7 @@ LDFLAGS := -specs=$(CALICO)/share/ds9.specs $(ARCH) -Wl,--gc-sections -Wl,-Map,$
 
 KIT_SOURCES := hooks.c atomics.c bundle.c package_source.c display.c present.c input.c input_source.c \
   profile.c guest.c
-OBJECTS := $(addprefix $(BUILD)/,$(KIT_SOURCES:.c=.o)) $(BUILD)/main.o $(BUILD)/engine_guest.o
+OBJECTS := $(addprefix $(BUILD)/,$(KIT_SOURCES:.c=.o)) $(BUILD)/main.o $(BUILD)/engine_guest.o $(BUILD)/start.o
 # One object per module source, named by its full path so two files with one name do not collide.
 MODULE_OBJECTS := $(foreach s,$(MODULE_SOURCES),$(BUILD)/modules/$(subst /,_,$(basename $(s))).o)
 QUICKJS_OBJECTS := $(addprefix $(BUILD)/quickjs/,quickjs.o cutils.o libregexp.o libunicode.o dtoa.o)
@@ -76,7 +76,7 @@ RUNTIME_TWL := $(BUILD)/pocket_archive.twl.o
 FLAGS_STAMP := $(BUILD)/cflags.stamp
 .PHONY: $(FLAGS_STAMP).probe
 $(FLAGS_STAMP).probe: | $(BUILD)
-	@printf '%s\n' "$(CFLAGS) $(LDFLAGS)" > $(FLAGS_STAMP).new
+	@printf '%s\n' "$(CFLAGS) $(MODULE_CFLAGS) $(LDFLAGS)" > $(FLAGS_STAMP).new
 	@cmp -s $(FLAGS_STAMP).new $(FLAGS_STAMP) || mv $(FLAGS_STAMP).new $(FLAGS_STAMP)
 	@rm -f $(FLAGS_STAMP).new
 $(FLAGS_STAMP): $(FLAGS_STAMP).probe ;
@@ -91,8 +91,11 @@ $(BUILD) $(BUILD)/quickjs:
 $(BUILD)/%.o: $(KIT)/%.c $(wildcard $(KIT)/*.h) $(FLAGS_STAMP) | $(BUILD)
 	$(CC) $(OWN_CFLAGS) -c $< -o $@
 
-$(BUILD)/main.o: $(HOST_DIR)/main.c $(wildcard $(KIT)/*.h) $(FLAGS_STAMP) | $(BUILD)
+$(BUILD)/main.o: $(HOST_DIR)/main.c $(wildcard $(KIT)/*.h) $(PROFILE_DIR)/pocket_profile.h $(MODULE_GEN)/pocket_modules_gen.h $(FLAGS_STAMP) | $(BUILD)
 	$(CC) $(OWN_CFLAGS) -c $< -o $@
+
+$(BUILD)/start.o: $(KIT)/start.S $(FLAGS_STAMP) | $(BUILD)
+	$(CC) $(ARCH) -c $< -o $@
 
 $(BUILD)/engine_guest.o: $(GUEST)/src/guest.c $(wildcard $(GUEST)/include/*.h) $(FLAGS_STAMP) | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@

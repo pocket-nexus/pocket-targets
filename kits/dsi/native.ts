@@ -1,7 +1,7 @@
 // Native build for the Nintendo DSi ROM: the ARMv5TE SDK archive from Cargo's build-std, QuickJS for
 // the ARM9, and the ROM's make in the devkitARM container (libnds, calico and ndstool come from
 // there too). The ROM's native modules are composed by the target (adapter.ts).
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
 import type { RuntimeBuildContext } from "@pocketjs/framework/host-config";
@@ -19,6 +19,14 @@ export const DSI_QUICKJS_PIN = {
 };
 
 const TARGETS_ROOT = resolve(import.meta.dir, "../..");
+
+/**
+ * The container engine: `docker` by default. `POCKETJS_CONTAINER=podman` selects Podman, which takes
+ * the same arguments for everything this file runs.
+ */
+export function containerEngine(env: Readonly<Record<string, string | undefined>> = process.env): string {
+  return env.POCKETJS_CONTAINER?.trim() || "docker";
+}
 const CONTAINER_PREAMBLE = [
   "set -euo pipefail",
   'export DEVKITPRO="${DEVKITPRO:-/opt/devkitpro}"',
@@ -32,16 +40,17 @@ function capture(command: string[]): { exitCode: number; stdout: string; stderr:
 }
 
 function preflightContainer(): string {
-  if (!Bun.which("docker")) {
-    throw new Error("PocketJS dsi: docker was not found on PATH. The DSi toolchain (devkitARM, libnds, calico) only exists in a container.");
+  const engine = containerEngine();
+  if (!Bun.which(engine)) {
+    throw new Error(`PocketJS dsi: ${engine} was not found on PATH. The DSi toolchain (devkitARM, libnds, calico) only exists in a container.`);
   }
-  const daemon = capture(["docker", "info", "--format", "{{.ServerVersion}}"]);
+  const daemon = capture([engine, "info", "--format", "{{.ServerVersion}}"]);
   if (daemon.exitCode !== 0) {
-    throw new Error(`PocketJS dsi: the Docker daemon is not responding; start Docker and retry.\n${daemon.stderr.trim() || daemon.stdout.trim()}`);
+    throw new Error(`PocketJS dsi: the ${engine} daemon is not responding; start it and retry.\n${daemon.stderr.trim() || daemon.stdout.trim()}`);
   }
-  const image = capture(["docker", "image", "inspect", "--format", "{{.Id}}", DSI_CONTAINER_IMAGE]);
+  const image = capture([engine, "image", "inspect", "--format", "{{.Id}}", DSI_CONTAINER_IMAGE]);
   if (image.exitCode !== 0) {
-    throw new Error(`PocketJS dsi: the ${DSI_CONTAINER_IMAGE} image is not present locally. Run:\n  docker pull ${DSI_CONTAINER_IMAGE}`);
+    throw new Error(`PocketJS dsi: the ${DSI_CONTAINER_IMAGE} image is not present locally. Run:\n  ${engine} pull ${DSI_CONTAINER_IMAGE}`);
   }
   return image.stdout.trim();
 }
@@ -76,10 +85,18 @@ export function resolveDsiQuickJsSource(): string {
   }
   const checkout = join(cacheRoot(), "sources", `quickjs-${DSI_QUICKJS_PIN.revision}`);
   if (!existsSync(join(checkout, "libquickjs-sys", "embed", "quickjs", "quickjs.c"))) {
+    // Cloned beside the checkout and renamed into place, so an interrupted clone leaves no partial checkout.
+    const staging = `${checkout}.partial-${process.pid}`;
+    rmSync(staging, { recursive: true, force: true });
     mkdirSync(join(checkout, ".."), { recursive: true });
-    const clone = capture(["git", "clone", "--no-checkout", DSI_QUICKJS_PIN.repository, checkout]);
-    const checkedOut = clone.exitCode === 0 && capture(["git", "-C", checkout, "checkout", "--detach", DSI_QUICKJS_PIN.revision]).exitCode === 0;
-    if (!checkedOut) throw new Error(`PocketJS dsi: cannot fetch QuickJS ${DSI_QUICKJS_PIN.revision} from ${DSI_QUICKJS_PIN.repository}`);
+    const clone = capture(["git", "clone", "--no-checkout", DSI_QUICKJS_PIN.repository, staging]);
+    const checkedOut = clone.exitCode === 0 && capture(["git", "-C", staging, "checkout", "--detach", DSI_QUICKJS_PIN.revision]).exitCode === 0;
+    if (!checkedOut) {
+      rmSync(staging, { recursive: true, force: true });
+      throw new Error(`PocketJS dsi: cannot fetch QuickJS ${DSI_QUICKJS_PIN.revision} from ${DSI_QUICKJS_PIN.repository}`);
+    }
+    rmSync(checkout, { recursive: true, force: true });
+    renameSync(staging, checkout);
   }
   return join(checkout, "libquickjs-sys", "embed", "quickjs");
 }
@@ -134,8 +151,14 @@ export async function buildDsiRom(options: {
     { hostPath: options.profileDirectory, containerPath: "/profile" },
     { hostPath: options.generatedDirectory, containerPath: "/modules-gen" },
   ];
-  // Each module directory is mounted once, at a path of its own, so its sources keep their names.
-  const moduleDirectories = [...new Set([...options.moduleSources, ...options.moduleIncludes].map(path => resolve(path, "..")))];
+  // Sources mount their own directory and include directories mount as themselves. Each directory is
+  // mounted once, at a path of its own, so two modules' sources keep their names.
+  const spaced = [...options.moduleSources, ...options.moduleIncludes].find(path => /\s/.test(path));
+  if (spaced) throw new Error(`PocketJS dsi: module path "${spaced}" contains whitespace; the ROM's make takes module paths as words`);
+  const moduleDirectories = [...new Set([
+    ...options.moduleSources.map(path => resolve(path, "..")),
+    ...options.moduleIncludes.map(path => resolve(path)),
+  ])];
   const moduleMounts = moduleDirectories
     .filter(dir => !fixed.some(mount => dir === mount.hostPath || dir.startsWith(`${mount.hostPath}/`)))
     .map((dir, index) => ({ hostPath: dir, containerPath: `/module${index}` }));
@@ -160,16 +183,21 @@ export async function buildDsiRom(options: {
     `BUILD_DIR=/outdir/build`,
     `OUT=${inside(options.rom)}`,
     `MODULE_GEN=/modules-gen`,
-    `MODULE_SOURCES="${[...options.moduleSources.map(inside), "/modules-gen/pocket_modules_gen.c"].join(" ")}"`,
-    `MODULE_INCLUDES="${options.moduleIncludes.map(inside).join(" ")}"`,
-    `MODULE_CFLAGS='${options.moduleFlags.join(" ")}'`,
     ...(options.profile ? ["PROFILE=1"] : []),
   ].join(" ");
+  // The module lists go in the environment, not the command line: a flag's quotes would otherwise need
+  // escaping through the shell. Make splits them on spaces, which module paths may not contain.
+  const moduleEnvironment = {
+    MODULE_SOURCES: ["/modules-gen/pocket_modules_gen.c", ...options.moduleSources.map(inside)].join(" "),
+    MODULE_INCLUDES: options.moduleIncludes.map(inside).join(" "),
+    MODULE_CFLAGS: options.moduleFlags.join(" "),
+  };
   const script = `${CONTAINER_PREAMBLE}\n${make}`;
   const args = ["run", "--rm", "--network=none"];
   if (process.getuid && process.getgid) args.push("--user", `${process.getuid()}:${process.getgid()}`);
   for (const mount of mounts) args.push("-v", `${mount.hostPath}:${mount.containerPath}`);
+  for (const [key, value] of Object.entries(moduleEnvironment)) args.push("-e", `${key}=${value}`);
   args.push("-w", "/outdir", imageId, "bash", "-c", script);
-  await options.context.run(["docker", ...args]);
+  await options.context.run([containerEngine(), ...args]);
   if (!existsSync(options.rom)) throw new Error(`PocketJS dsi: the ROM build did not produce ${options.rom}`);
 }
