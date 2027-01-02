@@ -1,9 +1,12 @@
 /* The DSi's screens as the runtime's CPU displays. The software renderer (renderer 0) draws into
- * each display's RGBA8888 surface; flush converts the flushed rectangles into the screen. A display
+ * each display's RGB565 surface; flush converts the flushed rectangles into the screen. A display
  * with no screen owns its surface only: the bottom screen, which the app does not draw to yet,
  * has none, so the runtime's empty surface never overwrites what the host draws there. */
 #include "display.h"
 #include "present.h"
+#ifdef POCKET_PROFILE
+#include "profile.h"
+#endif
 #include <stddef.h>
 #include <string.h>
 
@@ -28,8 +31,8 @@ static int32_t descriptor(void *context, pocket_display_descriptor *out) {
     .role = d->role,
     .width = d->width,
     .height = d->height,
-    .pixel_format = POCKET_PIXEL_FORMAT_RGBA8888,
-    .stride_bytes = (size_t)d->width * 4,
+    .pixel_format = POCKET_PIXEL_FORMAT_RGB565,
+    .stride_bytes = (size_t)d->width * 2,
     .target_kind = POCKET_TARGET_CPU_VISIBLE,
     .flags = 0,
     .refresh_width = d->width,
@@ -48,19 +51,19 @@ static int32_t acquire(void *context, const pocket_rect *region, pocket_target *
   if (!inside(region, &bounds)) return POCKET_STATUS_INVALID;
   d->region = *region;
   d->acquired = true;
-  size_t offset = ((size_t)region->y * d->width + region->x) * 4;
+  size_t offset = ((size_t)region->y * d->width + region->x) * 2;
   d->surface = (pocket_surface){
     .struct_size = sizeof d->surface,
     .pixels = d->pixels + offset,
-    .byte_length = (size_t)d->width * d->height * 4 - offset,
+    .byte_length = (size_t)d->width * d->height * 2 - offset,
     .region = &d->region,
-    .stride_bytes = (size_t)d->width * 4,
-    .pixel_format = POCKET_PIXEL_FORMAT_RGBA8888};
+    .stride_bytes = (size_t)d->width * 2,
+    .pixel_format = POCKET_PIXEL_FORMAT_RGB565};
   *out = (pocket_target){
     .struct_size = sizeof *out,
     .kind = POCKET_TARGET_CPU_VISIBLE,
     .region = &d->region,
-    .pixel_format = POCKET_PIXEL_FORMAT_RGBA8888,
+    .pixel_format = POCKET_PIXEL_FORMAT_RGB565,
     .surface = &d->surface,
     .device_handle = 0};
   return 0;
@@ -72,11 +75,17 @@ static int32_t flush(void *context, const pocket_rect *regions, size_t count, ui
   for (size_t i = 0; i < count; i++) {
     if (!inside(&regions[i], &d->region)) return POCKET_STATUS_INVALID;
   }
+#ifdef POCKET_PROFILE
+  uint32_t start = profile_now();
+#endif
   for (size_t i = 0; i < count && d->screen; i++) {
     const pocket_rect *r = &regions[i];
     int32_t rect[4] = {(int32_t)r->x, (int32_t)r->y, (int32_t)(r->x + r->width), (int32_t)(r->y + r->height)};
-    pocket_dsi_present(d->screen, d->pixels, (uint32_t)d->width * 4, d->width, d->height, rect);
+    pocket_dsi_present(d->screen, d->pixels, (uint32_t)d->width * 2, d->width, d->height, rect);
   }
+#ifdef POCKET_PROFILE
+  if (d->screen) profile_add(PROFILE_CONVERT, start);
+#endif
   d->acquired = false;
   d->pending = true;
   *token = ++d->token;

@@ -16,11 +16,12 @@
 
 #define WIDTH 256u
 #define HEIGHT 192u
-#define STRIDE (WIDTH * 4u)
+#define STRIDE (WIDTH * 2u)
 
-/* The 15-bit value a pixel gets: the reference every path must match. */
+/* The 15-bit value an RGB565 pixel gets (little-endian): the reference every path must match. */
 static uint16_t reference_pixel(const uint8_t *p) {
-  return (uint16_t)((p[0] >> 3) | ((p[1] >> 3) << 5) | ((p[2] >> 3) << 10) | 0x8000u);
+  uint32_t v = (uint32_t)p[0] | ((uint32_t)p[1] << 8);
+  return (uint16_t)(((v >> 11) & 0x1f) | (((v >> 6) & 0x1f) << 5) | ((v & 0x1f) << 10) | 0x8000u);
 }
 
 static int32_t clamp_i32(int32_t v, int32_t hi) { return v < 0 ? 0 : v > hi ? hi : v; }
@@ -28,7 +29,7 @@ static int32_t clamp_i32(int32_t v, int32_t hi) { return v < 0 ? 0 : v > hi ? hi
 /* Random frames: the screen holds the previous frame, the new frame differs only inside the
  * damage. After present, the screen must equal the new frame everywhere. */
 static void check_present(unsigned seed_base, uint32_t width, uint32_t height, unsigned offset) {
-  size_t stride = width * 4u;
+  size_t stride = width * 2u;
   size_t frame_bytes = stride * height;
   uint8_t *previous = malloc(frame_bytes + 8), *next = malloc(frame_bytes + 8);
   uint16_t *screen = malloc(width * height * 2 + 8);
@@ -38,7 +39,7 @@ static void check_present(unsigned seed_base, uint32_t width, uint32_t height, u
   for (unsigned trial = 0; trial < 400; trial++) {
     srand(seed_base + trial);
     for (size_t i = 0; i < frame_bytes; i++) previous_frame[i] = (uint8_t)rand();
-    for (size_t i = 0; i < width * height; i++) screen[i] = reference_pixel(previous_frame + i * 4);
+    for (size_t i = 0; i < width * height; i++) screen[i] = reference_pixel(previous_frame + i * 2);
     memcpy(next_frame, previous_frame, frame_bytes);
     int32_t rect[4] = {rand() % (int)(width + 20) - 10, rand() % (int)(height + 20) - 10,
       rand() % (int)(width + 20) - 10, rand() % (int)(height + 20) - 10};
@@ -47,8 +48,8 @@ static void check_present(unsigned seed_base, uint32_t width, uint32_t height, u
     int32_t x1 = clamp_i32(rect[2], width), y1 = clamp_i32(rect[3], height);
     for (int32_t y = y0; y < y1; y++)
       for (int32_t x = x0; x < x1; x++)
-        for (int c = 0; c < 4; c++) next_frame[((size_t)y * stride) + (size_t)x * 4 + c] = (uint8_t)rand();
-    for (size_t i = 0; i < width * height; i++) expected[i] = reference_pixel(next_frame + i * 4);
+        for (int c = 0; c < 2; c++) next_frame[((size_t)y * stride) + (size_t)x * 2 + c] = (uint8_t)rand();
+    for (size_t i = 0; i < width * height; i++) expected[i] = reference_pixel(next_frame + i * 2);
     pocket_dsi_present(screen, next_frame, (uint32_t)stride, width, height, rect);
     for (size_t i = 0; i < width * height; i++) {
       if (screen[i] != expected[i]) {
@@ -63,7 +64,7 @@ static void check_present(unsigned seed_base, uint32_t width, uint32_t height, u
 
 static void check_present_edges(void) {
   /* Word-aligned, so the fast path is the one under test. */
-  static uint8_t frame[WIDTH * HEIGHT * 4] __attribute__((aligned(4)));
+  static uint8_t frame[WIDTH * HEIGHT * 2] __attribute__((aligned(4)));
   static uint16_t screen[WIDTH * HEIGHT] __attribute__((aligned(4)));
   memset(frame, 0xff, sizeof frame);
   memset(screen, 0, sizeof screen);
@@ -90,7 +91,7 @@ static void check_present_edges(void) {
 
 static void check_display(void) {
   static uint16_t screen[WIDTH * HEIGHT];
-  static uint8_t pixels[WIDTH * HEIGHT * 4];
+  static uint8_t pixels[WIDTH * HEIGHT * 2];
   memset(screen, 0, sizeof screen);
   memset(pixels, 0, sizeof pixels);
   pocket_dsi_display display;
@@ -101,7 +102,7 @@ static void check_display(void) {
   assert(api->descriptor(&display, &descriptor) == 0);
   assert(descriptor.width == WIDTH && descriptor.height == HEIGHT);
   assert(descriptor.target_kind == POCKET_TARGET_CPU_VISIBLE);
-  assert(descriptor.pixel_format == POCKET_PIXEL_FORMAT_RGBA8888 && descriptor.stride_bytes == STRIDE);
+  assert(descriptor.pixel_format == POCKET_PIXEL_FORMAT_RGB565 && descriptor.stride_bytes == STRIDE);
 
   /* A region beyond the screen, or empty, is refused. */
   pocket_rect outside = {sizeof outside, 250, 0, 20, 10};
@@ -119,8 +120,9 @@ static void check_display(void) {
   assert(api->acquire(&display, &region, &target) != 0);
 
   /* The software renderer paints the region's first pixel red. */
-  target.surface->pixels[0] = 0xff;
-  target.surface->pixels[3] = 0xff;
+  /* Pure red: 0xf800 little-endian. */
+  target.surface->pixels[0] = 0x00;
+  target.surface->pixels[1] = 0xf8;
   pocket_rect flushed = {sizeof flushed, 8, 4, 1, 1};
   uint64_t token = 0;
   /* A flushed rectangle outside the acquired region is refused. */

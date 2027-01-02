@@ -28,13 +28,13 @@
  * DSi's 16 MiB hold the rest. */
 #define HEAP_LIMIT (6u * 1024u * 1024u)
 #define STACK_LIMIT (256u * 1024u)
-#define FRAME_BUFFER_BUDGET (WIDTH * HEIGHT * 4u * 2u)
+#define FRAME_BUFFER_BUDGET (WIDTH * HEIGHT * 2u * 2u)
 
 /* The ARM9's user stack is DTCM, about 15 KB, too small for the runtime's boot, so the host runs on
  * a buffer in main RAM. */
 static uint8_t host_stack[256 * 1024] __attribute__((aligned(8)));
-static uint8_t top_pixels[WIDTH * HEIGHT * 4] __attribute__((aligned(4)));
-static uint8_t bottom_pixels[WIDTH * HEIGHT * 4] __attribute__((aligned(4)));
+static uint8_t top_pixels[WIDTH * HEIGHT * 2] __attribute__((aligned(4)));
+static uint8_t bottom_pixels[WIDTH * HEIGHT * 2] __attribute__((aligned(4)));
 __attribute__((used, noinline)) int host_main(void);
 
 int main(void) {
@@ -136,8 +136,10 @@ __attribute__((used, noinline)) int host_main(void) {
     pocket_dsi_poll_input(&input);
     profile_split(PROFILE_INPUT);
     snprintf(failure, sizeof failure, "Runtime frame failed");
-    if (pocket_runtime_tick(runtime)) goto done;
-    profile_split(PROFILE_TICK);
+    if (pocket_runtime_advance(runtime)) goto done;
+    profile_split(PROFILE_ADVANCE);
+    if (pocket_runtime_present(runtime)) goto done;
+    profile_split(PROFILE_PRESENT);
     profile_frame(BG_GFX_SUB);
   }
   result = 0;

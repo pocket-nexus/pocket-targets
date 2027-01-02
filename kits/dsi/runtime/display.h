@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* One of the DSi's screens as a CPU display. A NULL screen makes its flush convert nothing. The runtime's software renderer writes RGBA8888
+/* One of the DSi's screens as a CPU display. A NULL screen makes its flush convert nothing. The runtime's software renderer writes RGB565
  * pixels into the surface it acquires, and flush converts the flushed rectangles into the
  * screen's 15-bit pixels, so the pixels reach the screen in the same step that finishes them. */
 typedef struct {

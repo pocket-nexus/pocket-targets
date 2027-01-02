@@ -106,6 +106,8 @@ export async function buildDsiRom(options: {
   hostDirectory: string; profileDirectory: string; rom: string; context: RuntimeBuildContext;
   /** An application's natives (its platform/dsi/ too) and its bindings_gen.c directory. */
   appNative?: string; appGenerated?: string;
+  /** The frame-timing overlay on the bottom screen (PROFILE=1). */
+  profile?: boolean;
 }): Promise<void> {
   const imageId = preflightContainer();
   const mounts = [
@@ -137,6 +139,7 @@ export async function buildDsiRom(options: {
     `HOST_DIR=/host`,
     `BUILD_DIR=/outdir/build`,
     `OUT=${inside(options.rom)}`,
+    ...(options.profile ? ["PROFILE=1"] : []),
     ...(options.appNative ? ["APP_NATIVE=/app-native"] : []),
     ...(options.appGenerated ? ["APP_GEN=/app-gen"] : []),
   ].join(" ");

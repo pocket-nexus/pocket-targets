@@ -18,7 +18,7 @@ static const uint8_t DIGIT[11][5] = {
 #define DOT 10
 
 static const uint16_t PHASE_COLOR[PROFILE_PHASES] = {
-  RGB15(8, 8, 12), RGB15(31, 31, 0), RGB15(0, 31, 0)};
+  RGB15(8, 8, 12), RGB15(31, 31, 0), RGB15(0, 31, 0), RGB15(31, 0, 31), RGB15(0, 31, 31)};
 
 static uint32_t last;
 static uint32_t window_start;
@@ -58,6 +58,12 @@ void profile_start(void) {
   window_start = last;
 }
 
+uint32_t profile_now(void) { return cpuGetTiming(); }
+
+void profile_add(int phase, uint32_t start) {
+  sum[phase] += cpuGetTiming() - start;
+}
+
 void profile_split(int phase) {
   uint32_t now = cpuGetTiming();
   sum[phase] += now - last;
@@ -78,7 +84,7 @@ void profile_frame(uint16_t *bottom) {
   uint32_t total_us = 0;
   for (int i = 0; i < PROFILE_PHASES; i++) {
     uint32_t avg_us = timerTicks2usec(sum[i] / PROFILE_WINDOW);
-    total_us += avg_us;
+    if (i < PROFILE_SUMMED) total_us += avg_us;
     int y = 34 + i * 26;
     uint32_t length = avg_us / BAR_US_PER_PIXEL;
     if (length > 160) length = 160;
