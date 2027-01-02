@@ -95,6 +95,8 @@
     "./pocketbook": "./targets/pocketbook/index.ts",
     "./m5stack-cardputer-zero": "./targets/m5stack-cardputer-zero/index.ts",
     "./garmin-nuvi250": "./targets/garmin-nuvi250/index.ts",
+    "./nintendo-dsi": "./targets/nintendo-dsi/index.ts",
+    "./kits/dsi": "./kits/dsi/index.ts",
     "./trimui-brick": "./targets/trimui-brick/index.ts",
     "./sync": "./tools/sync.ts",
     "./package.json": "./package.json"
