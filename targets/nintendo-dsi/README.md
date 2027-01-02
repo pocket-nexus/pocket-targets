@@ -13,19 +13,44 @@ The DSi runs PocketJS's C runtime on the ARM9 (libnds), over the C SDK archive's
 
 ## Build and run
 
-The ROM is built in the devkitARM container (libnds, calico and ndstool come from there), with a nightly Rust toolchain for `armv5te-none-eabi` and `rust-src`.
+The ROM is built in the devkitARM container (libnds, calico and ndstool come from there). The runtime's archive for `armv5te-none-eabi` is built with `build-std` on the Rust toolchain PocketJS pins, which needs the `rust-src` component.
 
 ```sh
 docker pull devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5
-rustup toolchain install nightly-2026-07-02
-rustup component add rust-src --toolchain nightly-2026-07-02
+rustup component add rust-src --toolchain <the channel in PocketJS's rust-toolchain.toml>
 ```
 
 1. **Generic runtime.** `pocket build --target nintendo-dsi --generic` makes `runtime/`, which holds `runtime.nds` with an empty bundle slot, `runtime.json` and `pocket.host.json`.
 2. **Application.** `pocket pack --target nintendo-dsi --runtime <dir> --out app.nds` writes the application's bundle into the slot and its title and author into the DS banner. One ROM serves each application; nothing is relinked.
-3. **Profile build.** Building the ROM with `PROFILE=1` (the `profile` option of `buildDsiRom` in `kits/dsi/native.ts`; rescript-pocket's build takes `DSI_PROFILE=1`) draws the frame timing on the bottom screen. The overlay shows the FPS, then one bar per phase in milliseconds: wait, input, advance, present, and conversion (inside present). The last line is the damaged pixels per frame, in thousands.
+3. **Profile build.** `target.compose({ profile: true })` builds the ROM with `PROFILE=1`, which draws the frame timing on the bottom screen instead of the runtime's output. The overlay shows the FPS, then one bar per phase in milliseconds: wait, input, advance, present, and conversion (inside present). The last line is the damaged pixels per frame, in thousands.
 
-The example in [`examples/nintendo-dsi-hello`](../../examples/nintendo-dsi-hello/) is a button reader. Pack it with the steps above.
+The example in [`examples/nintendo-dsi-hello`](../../examples/nintendo-dsi-hello/) is a button reader. Its `runtime` and `pack` scripts are the two steps above.
+
+## Native modules
+
+Native code joins the ROM as composed modules, the same way the Kindle target composes its peripherals. A module declares its C sources and include directories under `dsi`, and a hook that the ROM's generated dispatcher calls:
+
+```ts
+import { defineNativeModule } from "@pocketjs/targets/core";
+import { nintendoDsi } from "@pocketjs/targets/nintendo-dsi";
+
+const natives = defineNativeModule({
+  id: "my-app-natives",
+  root: import.meta.dir,
+  dsi: { sources: ["native/app.c"], includeDirs: ["native"] },
+  hooks: { headers: ["app_hooks.h"], onGuestReady: "app_on_guest_ready" },
+});
+
+export const myDsi = nintendoDsi.compose({ modules: [natives] });
+```
+
+The hook has the signature `void fn(void *context, struct JSContext *js_ctx)`, and it runs once the QuickJS guest exists, before the application boots. The `headers` list names the header that declares the hook, so the dispatcher can call it. Module sources are compiled with the ROM's flags, plus `cflags` and `defines` from the module.
+
+## Caveats
+
+- **The TWL header.** Patching the ARM9 image in place leaves the TWL header's ARM9 SHA-1 digests (at `0x300` to `0x363`) as the ROM had them. melonDS runs the ROM regardless. Real DSi hardware may check those digests, and this has not been tested on one. Confirm against the DSi header specification before relying on the ROM there.
+- **The banner.** The repack writes the title and author into version 1 banners only. A newer banner is refused rather than written with stale CRCs.
+- **Bottom screen.** The bottom screen shows the runtime's output in normal builds. Its touch contact is reported to the runtime as the one contact; the host does not separate the two screens' touch.
 
 ## Performance
 

@@ -1,7 +1,8 @@
-// The ROM's banner: the title and author the DSi menu shows. The header's banner offset (0x68)
-// names it; its first CRC (at +0x02) covers 0x20..0x840, which holds the icon and the six title
-// slots of 256 bytes each at +0x240. Both the title and the author are UTF-16 lines, title first.
-// The icon, and the other CRCs the DSi banner versions add, are not touched.
+// The ROM's banner: the title and author the DS menu shows. The header's banner offset (0x68)
+// names it. Version 1 has one CRC, at +0x02, over 0x20..0x840, which holds the icon and the six
+// title slots of 256 bytes each at +0x240. Title and author are UTF-16 lines, title first.
+// Later banner versions add CRCs over ranges that include the title slots, which this does not
+// recompute, so it refuses them rather than write a banner the system would reject.
 
 const BANNER_OFFSET_FIELD = 0x68;
 const CRC_FIELD = 0x02;
@@ -36,7 +37,7 @@ export function bannerTitleUnits(title: string, author: string): number[] {
 
 /**
  * The ROM with the title and author in each of the banner's title slots, and the banner's CRC
- * recomputed. Refuses a ROM whose header names no banner, or a banner of no known version.
+ * recomputed. Refuses a ROM whose header names no banner, or a banner newer than version 1.
  */
 export function writeBannerTitle(rom: Uint8Array, identity: { title: string; author: string }): Uint8Array {
   const view = new DataView(rom.buffer, rom.byteOffset, rom.byteLength);
@@ -44,7 +45,7 @@ export function writeBannerTitle(rom: Uint8Array, identity: { title: string; aut
   const banner = view.getUint32(BANNER_OFFSET_FIELD, true);
   if (!banner || banner + CRC_END > rom.length) throw new Error("repack dsi: the ROM's banner is missing or truncated");
   const version = view.getUint16(banner, true) & 0xff;
-  if (version < 1 || version > 3) throw new Error(`repack dsi: the ROM's banner is version ${version}; this repack knows 1 to 3`);
+  if (version !== 1) throw new Error(`repack dsi: the ROM's banner is version ${version}; this repack writes version 1 only`);
 
   const out = rom.slice();
   const outView = new DataView(out.buffer);

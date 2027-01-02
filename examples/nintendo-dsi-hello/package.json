@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "check": "pocket check",
-    "build": "pocket build"
+    "runtime": "pocket build --target nintendo-dsi --generic --out build",
+    "pack": "pocket pack --target nintendo-dsi --runtime build/runtime --out build/nintendo-dsi-hello.nds"
   }
 }

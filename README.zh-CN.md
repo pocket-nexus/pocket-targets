@@ -33,6 +33,7 @@
 | [Amazon Kindle Paperwhite 5](./targets/kindle-kpw5/) | MediaTek MT8110 | 6.8" 1236×1648 300 PPI Carta 1200 墨水屏（`hwtcon_v2`），按 2× 绘制为 618×824 | 5 点触摸（`pt_mt`）、电源键 | ✅ 仅 JS | — | Kindle Linux（Zig CC + Cargo） |
 | [PocketBook 电子书阅读器](./targets/pocketbook/) | ARM Linux，glibc 2.23 | 墨水屏，经固件的 inkview 库输出；按 2× 绘制 480×272，居中显示，超出屏幕时缩小 | 触摸、按键 | ✅ 仅 JS | — | inkview（cargo-zigbuild） |
 | [M5Stack CardputerZero，HDMI](./targets/m5stack-cardputer-zero/) | RP3A0（Raspberry Pi CM0） | 720×1280 HDMI 触摸屏，按 2× 绘制 360×640，KMS 上的 GLES 2 | 5 点触摸（USB） | ✅ 仅 JS | — | Raspberry Pi OS（cargo-zigbuild、SSH） |
+| [Nintendo DSi](./targets/nintendo-dsi/) | ARM9（ARMv5TE，ARM946E-S） | 2× 256×192 屏幕，软件渲染，RGB565 | 触摸，按键 | ✅ 仅 JS | — | devkitARM 容器（libnds、calico、ndstool） |
 | [Garmin nüvi 250](./targets/garmin-nuvi250/) | ARM926（ARMv5TE） | 3.5" 320×240 LCD，软件渲染 | 触摸 | — | ✅ 仅 AOT | 打过补丁的原厂固件中的一个程序（Cargo + clang） |
 | [TrimUI Brick](./targets/trimui-brick/) | 全志 A133P | 1024×768 屏幕，按 2× 绘制 512×384，经 SDL2 使用 GLES 2 | 按键 | ✅ 默认 | ✅ | NextUI（cargo-zigbuild、adb） |
 
@@ -54,6 +55,7 @@
 | MosaicoX | `@pocketjs/targets/sifli-sf32lb57-mosaicox` | `sifliSf32lb57MosaicoX` | `sifli-sf32lb57-mosaicox` | 480×480 | — |
 | SF32LB57 墨水屏 | `@pocketjs/targets/sifli-sf32lb57-epd-gyd7n6` | `sifliSf32lb57EpdGyd7n6` | `sifli-sf32lb57-epd-gyd7n6` | 342×608，density 2 | — |
 | D125CxR-DEMO-V1.0 | `@pocketjs/targets/aic-d125-demo132` | `aicD125Demo132` | `aic-d125-demo132` | 512×300，密度 2 | — |
+| Nintendo DSi | `@pocketjs/targets/nintendo-dsi` | `nintendoDsi` | `nintendo-dsi` | 256×192（两块屏），密度 1 | — |
 | Kindle Paperwhite 5 | `@pocketjs/targets/kindle-kpw5` | `kindleKpw5` | `kindle-kpw5` | 618×824，密度 2 | `kindleKpw5Peripherals` |
 | PocketBook | `@pocketjs/targets/pocketbook` | `pocketBook` | `pocketbook` | 480×272，密度 2 | —（没有 `compose()`） |
 | CardputerZero（HDMI） | `@pocketjs/targets/m5stack-cardputer-zero` | `m5stackCardputerZeroHdmi` | `m5stack-cardputer-zero-hdmi` | 360×640，密度 2 | —（`compose()` 接受程序，不接受模块） |
@@ -144,6 +146,7 @@ flowchart TB
 | ESP32-P4 板子 | PocketJS `rust-toolchain.toml` 固定的 Rust 工具链，并安装 `riscv32imafc-unknown-none-elf` target |
 | SiFli 板子 | [SiFli SDK](https://github.com/OpenSiFli/SiFli-SDK)（设置 `SIFLI_SDK`，或已 source 其 `export.sh`）、`scons`、Rust target `thumbv8m.main-none-eabihf`、[`sftool`](https://github.com/OpenSiFli/sftool) |
 | ArtInChip D125 板子 | ArtInChip Luban-Lite 1.3.3（设置 `LUBAN_LITE_ROOT`，或安装在 `~/luban-lite`）、`scons`、Rust target `riscv32imafc-unknown-none-elf`、`upgcmd`（位于 `$LUBAN_LITE_ROOT/tools/scripts/upgcmd`） |
+| Nintendo DSi | Docker（或 Podman），拉取固定版本的 [devkitARM 镜像](https://hub.docker.com/r/devkitpro/devkitarm)，PocketJS 固定的 Rust 工具链并带 `rust-src` 组件 |
 | Kindle Paperwhite 5 | [Zig](https://ziglang.org/)（`zig` 在 `PATH` 中）、Rust target `armv7-unknown-linux-gnueabihf`、已获取 root SSH 访问权限的 Kindle（`ssh kindle`） |
 | PocketBook | [Zig](https://ziglang.org/)、[`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild)、`libclang`、Rust target `armv7-unknown-linux-gnueabi` |
 | CardputerZero（HDMI） | [Zig](https://ziglang.org/)、[`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild)、Rust target `aarch64-unknown-linux-gnu`、开发板的 root SSH 访问 |

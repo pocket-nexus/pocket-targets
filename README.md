@@ -37,7 +37,7 @@ AOT crate.
 | [Amazon Kindle Paperwhite 5](./targets/kindle-kpw5/) | MediaTek MT8110 | 6.8" 1236×1648 300 PPI Carta 1200 E-Ink (`hwtcon_v2`), drawn as 618×824 at 2× | 5-point touch (`pt_mt`), power key | ✅ only | — | Kindle Linux (Zig CC + Cargo) |
 | [PocketBook e-readers](./targets/pocketbook/) | ARM Linux, glibc 2.23 | E-Ink through the firmware's inkview library, drawn as 480×272 at 2×, centered and scaled down to fit | Touch, keys | ✅ only | — | inkview (cargo-zigbuild) |
 | [M5Stack CardputerZero, HDMI](./targets/m5stack-cardputer-zero/) | RP3A0 (Raspberry Pi CM0) | 720×1280 HDMI touch panel, drawn as 360×640 at 2×, GLES 2 on KMS | 5-point touch (USB) | ✅ only | — | Raspberry Pi OS (cargo-zigbuild, SSH) |
-| [Nintendo DSi](./targets/nintendo-dsi/) | ARM9 (ARMv5TE, ARM946E-S) | 2× 256×192 screens, the bottom is the host's; software-rendered, RGB565 | Buttons, touch | — | ✅ only | devkitARM container (libnds, calico, ndstool) |
+| [Nintendo DSi](./targets/nintendo-dsi/) | ARM9 (ARMv5TE, ARM946E-S) | 2× 256×192 screens, software-rendered, RGB565 | Buttons, touch | ✅ only | — | devkitARM container (libnds, calico, ndstool) |
 | [Garmin nüvi 250](./targets/garmin-nuvi250/) | ARM926 (ARMv5TE) | 3.5" 320×240 LCD, software-rendered | Touch | — | ✅ only | A program of the patched stock firmware (Cargo + clang) |
 | [TrimUI Brick](./targets/trimui-brick/) | Allwinner A133P | 1024×768 panel, drawn as 512×384 at 2×, GLES 2 through SDL2 | Buttons | ✅ default | ✅ | NextUI (cargo-zigbuild, adb) |
 
@@ -163,6 +163,7 @@ the adapter derives a new host contract that includes them.
 | ESP32-P4 boards | The Rust toolchain pinned by PocketJS's `rust-toolchain.toml`, with the `riscv32imafc-unknown-none-elf` target |
 | SiFli boards | [SiFli SDK](https://github.com/OpenSiFli/SiFli-SDK) (`SIFLI_SDK` set, or its `export.sh` sourced), `scons`, Rust target `thumbv8m.main-none-eabihf`, [`sftool`](https://github.com/OpenSiFli/sftool) |
 | ArtInChip D125 boards | ArtInChip Luban-Lite 1.3.3 (`LUBAN_LITE_ROOT` set, or installed at `~/luban-lite`), `scons`, Rust target `riscv32imafc-unknown-none-elf`, `upgcmd` (ships in `$LUBAN_LITE_ROOT/tools/scripts/upgcmd`) |
+| Nintendo DSi | Docker (or Podman) with the pinned [devkitARM image](https://hub.docker.com/r/devkitpro/devkitarm), Rust with `rust-src` on the toolchain PocketJS pins, `docker pull devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5` |
 | Kindle Paperwhite 5 | [Zig](https://ziglang.org/) (`zig` on `PATH`), Rust target `armv7-unknown-linux-gnueabihf`, root SSH access to the Kindle (`ssh kindle`) |
 | PocketBook | [Zig](https://ziglang.org/), [`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild), `libclang`, Rust target `armv7-unknown-linux-gnueabi` |
 | CardputerZero (HDMI) | [Zig](https://ziglang.org/), [`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild), Rust target `aarch64-unknown-linux-gnu`, root SSH access to the board |

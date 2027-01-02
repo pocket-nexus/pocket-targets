@@ -1,4 +1,6 @@
 export * from "./core/index.ts";
+export { createDsiTarget, writeModuleDispatcher, type ComposeDsiOptions, type DsiHostTarget, type DsiTargetSpec } from "./kits/dsi/index.ts";
+export { nintendoDsi } from "./targets/nintendo-dsi/index.ts";
 export { std, standardDrivers } from "./drivers/index.ts";
 export {
   connectDevice,

@@ -112,7 +112,7 @@ function findFramework(projectDir: string, env: Env): FrameworkDir | undefined {
   }
 }
 
-function cacheRoot(env: Env): string {
+export function cacheRoot(env: Env = process.env): string {
   const explicit = env.POCKETJS_CACHE_DIR?.trim();
   if (explicit) return resolve(explicit);
   const xdg = env.XDG_CACHE_HOME?.trim();

@@ -15,7 +15,7 @@ import {
 
 export const POCKET_NATIVE_MODULE_KIND = "pocket-native-module/1" as const;
 
-export type NativePlatformKind = "esp-idf" | "sifli" | "aic" | "kindle" | "cmake" | "zephyr" | "cargo";
+export type NativePlatformKind = "esp-idf" | "sifli" | "aic" | "kindle" | "dsi" | "cmake" | "zephyr" | "cargo";
 
 /** Lifecycle hooks a native module contributes to the composed firmware host. */
 export interface ModuleHooks {
@@ -149,6 +149,18 @@ export interface KindleModuleSpec {
   readonly env?: Readonly<Record<string, string>>;
 }
 
+/** Nintendo DSi integration points (ARM9 C over libnds, built in the devkitARM container). */
+export interface DsiModuleSpec {
+  /** C source files compiled into the DSi ROM (relative to `root` or absolute). */
+  readonly sources?: readonly string[];
+  /** Public C include directories (relative to `root` or absolute). */
+  readonly includeDirs?: readonly string[];
+  /** Extra C compiler flags appended when compiling module sources. */
+  readonly cflags?: readonly string[];
+  /** Compile-time preprocessor definitions (`-DKEY=VALUE`). */
+  readonly defines?: Readonly<Record<string, string>>;
+}
+
 /** Generic CMake integration points (HPM SDK, Pico SDK, Linux, handhelds). */
 export interface CmakeModuleSpec {
   /** CMake subdirectories added via `add_subdirectory`. */
@@ -224,6 +236,7 @@ export interface NativeModuleInput {
   readonly sifli?: SifliModuleSpec;
   readonly aic?: AicModuleSpec;
   readonly kindle?: KindleModuleSpec;
+  readonly dsi?: DsiModuleSpec;
   readonly cmake?: CmakeModuleSpec;
   readonly zephyr?: ZephyrModuleSpec;
   readonly cargo?: CargoModuleSpec;

@@ -149,9 +149,14 @@ describe("writeBannerTitle", () => {
     expect(text.startsWith("x".repeat(40))).toBe(true);
   });
 
+  test("refuses a banner newer than version 1, whose later CRCs this does not recompute", () => {
+    expect(() => writeBannerTitle(romWithBanner(2), { title: "a", author: "b" })).toThrow("version 1 only");
+    expect(() => writeBannerTitle(romWithBanner(3), { title: "a", author: "b" })).toThrow("version 1 only");
+  });
+
   test("refuses a ROM with no banner, a truncated banner, or a banner of an unknown version", () => {
     expect(() => writeBannerTitle(new Uint8Array(0x100), { title: "a", author: "b" })).toThrow("banner is missing or truncated");
     expect(() => writeBannerTitle(romWithBanner().subarray(0, BANNER + 0x100), { title: "a", author: "b" })).toThrow("banner is missing or truncated");
-    expect(() => writeBannerTitle(romWithBanner(9), { title: "a", author: "b" })).toThrow("banner is version 9");
+    expect(() => writeBannerTitle(romWithBanner(9), { title: "a", author: "b" })).toThrow("version 1 only");
   });
 });

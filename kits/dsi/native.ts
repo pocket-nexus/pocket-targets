@@ -1,17 +1,17 @@
-// Native build for the Nintendo DSi ROM: the ARMv5TE SDK archive from Cargo's build-std, QuickJS
-// for the ARM9, and the ROM's make in the devkitARM container (libnds, calico and ndstool come
-// from there too).
+// Native build for the Nintendo DSi ROM: the ARMv5TE SDK archive from Cargo's build-std, QuickJS for
+// the ARM9, and the ROM's make in the devkitARM container (libnds, calico and ndstool come from
+// there too). The ROM's native modules are composed by the target (adapter.ts).
 import { existsSync, mkdirSync } from "node:fs";
-import { homedir, availableParallelism } from "node:os";
+import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
 import type { RuntimeBuildContext } from "@pocketjs/framework/host-config";
+import { cacheRoot } from "../../core/pocketjs-source.ts";
+import { resolveRustToolchainFlag } from "../../core/rust-toolchain.ts";
 
 /** The devkitARM image the 3DS builds pin: it carries libnds, calico and ndstool. */
 export const DSI_CONTAINER_IMAGE =
   "devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5";
 export const DSI_RUST_TARGET = "armv5te-none-eabi";
-/** The nightly that build-std needs for core and alloc on the ARM9 target. */
-export const DSI_NIGHTLY = "nightly-2026-07-02";
 /** The QuickJS the PocketJS guest binds (Bellard's API, POCKET_QJS_BELLARD). */
 export const DSI_QUICKJS_PIN = {
   repository: "https://github.com/pocket-nexus/quickjs-rs.git",
@@ -37,7 +37,7 @@ function preflightContainer(): string {
   }
   const daemon = capture(["docker", "info", "--format", "{{.ServerVersion}}"]);
   if (daemon.exitCode !== 0) {
-    throw new Error(`PocketJS dsi: the Docker daemon is not responding — start Docker and retry.\n${daemon.stderr.trim() || daemon.stdout.trim()}`);
+    throw new Error(`PocketJS dsi: the Docker daemon is not responding; start Docker and retry.\n${daemon.stderr.trim() || daemon.stdout.trim()}`);
   }
   const image = capture(["docker", "image", "inspect", "--format", "{{.Id}}", DSI_CONTAINER_IMAGE]);
   if (image.exitCode !== 0) {
@@ -46,23 +46,27 @@ function preflightContainer(): string {
   return image.stdout.trim();
 }
 
-function preflightRust(): { rustup: string; rustc: string } {
-  const rustup = Bun.which("rustup") ?? join(homedir(), ".cargo/bin/rustup");
-  if (!existsSync(rustup)) throw new Error("PocketJS dsi: rustup not found (expected ~/.cargo/bin/rustup). Install Rust from https://rustup.rs.");
-  const rustc = capture([rustup, "run", DSI_NIGHTLY, "rustc", "--version"]);
-  if (rustc.exitCode !== 0) throw new Error(`PocketJS dsi: the ${DSI_NIGHTLY} toolchain is not installed. Run:\n  rustup toolchain install ${DSI_NIGHTLY}`);
-  const components = capture([rustup, "component", "list", "--toolchain", DSI_NIGHTLY, "--installed"]);
-  if (!components.stdout.split(/\r?\n/).some(line => line.startsWith("rust-src"))) {
-    throw new Error(`PocketJS dsi: rust-src is required to build core and alloc for ${DSI_RUST_TARGET}. Run:\n  rustup component add rust-src --toolchain ${DSI_NIGHTLY}`);
+/**
+ * The `+channel` flag for the Rust toolchain PocketJS pins, or none when it names no channel. The
+ * toolchain needs the rust-src component: build-std compiles core and alloc for the ARM9 target.
+ */
+function preflightRust(pocketjsRoot: string): string[] {
+  if (!Bun.which("cargo")) throw new Error("PocketJS dsi: cargo was not found on PATH. Install Rust from https://rustup.rs.");
+  const flag = resolveRustToolchainFlag(pocketjsRoot);
+  const channel = flag ? flag.slice(1) : undefined;
+  const rustup = Bun.which("rustup");
+  if (channel && rustup) {
+    const components = capture([rustup, "component", "list", "--toolchain", channel, "--installed"]);
+    if (!components.stdout.split(/\r?\n/).some(line => line.startsWith("rust-src"))) {
+      throw new Error(`PocketJS dsi: rust-src is required to build core and alloc for ${DSI_RUST_TARGET}. Run:\n  rustup component add rust-src --toolchain ${channel}`);
+    }
   }
-  const compiler = capture([rustup, "which", "--toolchain", DSI_NIGHTLY, "rustc"]);
-  if (compiler.exitCode !== 0) throw new Error("PocketJS dsi: cannot resolve the pinned Rust compiler");
-  return { rustup, rustc: compiler.stdout.trim() };
+  return flag ? [flag] : [];
 }
 
 /**
  * The QuickJS sources the pin names. POCKETJS_QUICKJS_SOURCE may point at a checkout of the same
- * revision; otherwise the pinned checkout is cloned into the PocketJS source cache once.
+ * revision; otherwise the pinned checkout is cloned once into the PocketJS cache.
  */
 export function resolveDsiQuickJsSource(): string {
   const explicit = process.env.POCKETJS_QUICKJS_SOURCE?.trim();
@@ -70,7 +74,7 @@ export function resolveDsiQuickJsSource(): string {
     if (!existsSync(join(explicit, "quickjs.c"))) throw new Error(`PocketJS dsi: POCKETJS_QUICKJS_SOURCE=${explicit} has no quickjs.c`);
     return resolve(explicit);
   }
-  const checkout = join(homedir(), ".cache", "pocketjs", "sources", `quickjs-${DSI_QUICKJS_PIN.revision}`);
+  const checkout = join(cacheRoot(), "sources", `quickjs-${DSI_QUICKJS_PIN.revision}`);
   if (!existsSync(join(checkout, "libquickjs-sys", "embed", "quickjs", "quickjs.c"))) {
     mkdirSync(join(checkout, ".."), { recursive: true });
     const clone = capture(["git", "clone", "--no-checkout", DSI_QUICKJS_PIN.repository, checkout]);
@@ -85,41 +89,57 @@ export async function buildDsiArchive(options: {
   pocketjsRoot: string; outdir: string; context: RuntimeBuildContext;
 }): Promise<string> {
   preflightContainer();
-  const { rustup, rustc } = preflightRust();
+  const toolchain = preflightRust(options.pocketjsRoot);
   const cargoDirectory = join(options.outdir, "cargo");
   const archive = join(cargoDirectory, DSI_RUST_TARGET, "release", "libpocket_archive.a");
-  const command = [rustup, "run", DSI_NIGHTLY, "cargo", "rustc", "--locked", "--release", "-p", "pocket-archive",
+  // build-std compiles core and alloc for this target; the nightly feature gate is enabled with RUSTC_BOOTSTRAP.
+  const command = ["cargo", ...toolchain, "rustc", "--locked", "--release", "-p", "pocket-archive",
     "--lib", "--crate-type", "staticlib", "--target", DSI_RUST_TARGET, "-Zbuild-std=core,alloc",
     "--no-default-features", "--features", "software-renderer",
     "--config", 'profile.release.package."pocket-archive".opt-level=3'];
   await options.context.run(command, {
     cwd: options.pocketjsRoot,
-    env: { RUSTC: rustc, CARGO_TARGET_DIR: cargoDirectory, CARGO_PROFILE_RELEASE_PANIC: "abort" },
+    env: { CARGO_TARGET_DIR: cargoDirectory, CARGO_PROFILE_RELEASE_PANIC: "abort", RUSTC_BOOTSTRAP: "1" },
   });
   if (!existsSync(archive)) throw new Error(`PocketJS dsi: the archive build did not produce ${archive}`);
   return archive;
 }
 
-/** Run the ROM's make in the devkitARM container; the ROM is written to `rom`. */
+/** One host directory the container sees at a fixed path. */
+interface Mount {
+  readonly hostPath: string;
+  readonly containerPath: string;
+}
+
+/**
+ * The ROM's make in the devkitARM container. The ROM is written to `rom`. `modules` are the
+ * composed native modules' sources and include directories, as absolute host paths; the directory
+ * holding the generated dispatcher is `generatedDirectory`.
+ */
 export async function buildDsiRom(options: {
   pocketjsRoot: string; outdir: string; archive: string; quickjsSource: string;
   hostDirectory: string; profileDirectory: string; rom: string; context: RuntimeBuildContext;
-  /** An application's natives (its platform/dsi/ too) and its bindings_gen.c directory. */
-  appNative?: string; appGenerated?: string;
+  generatedDirectory: string;
+  moduleSources: readonly string[]; moduleIncludes: readonly string[]; moduleFlags: readonly string[];
   /** The frame-timing overlay on the bottom screen (PROFILE=1). */
   profile?: boolean;
 }): Promise<void> {
   const imageId = preflightContainer();
-  const mounts = [
+  const fixed: Mount[] = [
     { hostPath: options.pocketjsRoot, containerPath: "/pocketjs" },
     { hostPath: TARGETS_ROOT, containerPath: "/targets" },
     { hostPath: options.outdir, containerPath: "/outdir" },
     { hostPath: options.quickjsSource, containerPath: "/quickjs" },
     { hostPath: options.hostDirectory, containerPath: "/host" },
     { hostPath: options.profileDirectory, containerPath: "/profile" },
-    ...(options.appNative ? [{ hostPath: options.appNative, containerPath: "/app-native" }] : []),
-    ...(options.appGenerated ? [{ hostPath: options.appGenerated, containerPath: "/app-gen" }] : []),
+    { hostPath: options.generatedDirectory, containerPath: "/modules-gen" },
   ];
+  // Each module directory is mounted once, at a path of its own, so its sources keep their names.
+  const moduleDirectories = [...new Set([...options.moduleSources, ...options.moduleIncludes].map(path => resolve(path, "..")))];
+  const moduleMounts = moduleDirectories
+    .filter(dir => !fixed.some(mount => dir === mount.hostPath || dir.startsWith(`${mount.hostPath}/`)))
+    .map((dir, index) => ({ hostPath: dir, containerPath: `/module${index}` }));
+  const mounts = [...fixed, ...moduleMounts];
   const inside = (path: string): string => {
     const absolute = resolve(path);
     for (const mount of [...mounts].sort((a, b) => b.hostPath.length - a.hostPath.length)) {
@@ -139,9 +159,11 @@ export async function buildDsiRom(options: {
     `HOST_DIR=/host`,
     `BUILD_DIR=/outdir/build`,
     `OUT=${inside(options.rom)}`,
+    `MODULE_GEN=/modules-gen`,
+    `MODULE_SOURCES="${[...options.moduleSources.map(inside), "/modules-gen/pocket_modules_gen.c"].join(" ")}"`,
+    `MODULE_INCLUDES="${options.moduleIncludes.map(inside).join(" ")}"`,
+    `MODULE_CFLAGS='${options.moduleFlags.join(" ")}'`,
     ...(options.profile ? ["PROFILE=1"] : []),
-    ...(options.appNative ? ["APP_NATIVE=/app-native"] : []),
-    ...(options.appGenerated ? ["APP_GEN=/app-gen"] : []),
   ].join(" ");
   const script = `${CONTAINER_PREAMBLE}\n${make}`;
   const args = ["run", "--rm", "--network=none"];

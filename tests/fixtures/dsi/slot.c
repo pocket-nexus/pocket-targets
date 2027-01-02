@@ -1,5 +1,5 @@
 /* Reads the bundle slot the way the device does, from an object whose slot the
- * test patched with tools/repack/dsi.ts. `slot.c --expect FILE` requires the slot
+ * test patched with kits/dsi/repack.ts. `slot.c --expect FILE` requires the slot
  * to hold FILE's bytes; `slot.c --empty` requires the slot to report no bundle. */
 #include <stdio.h>
 #include <stdlib.h>

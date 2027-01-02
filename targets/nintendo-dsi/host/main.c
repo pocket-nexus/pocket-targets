@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: MIT */
 /* Nintendo DSi (ARM9, libnds) PocketJS host over the C SDK archive. See README.md.
  *
- * The runtime draws both screens through CPU displays (kits/dsi/runtime/display.c). The top screen
- * is the application's. The bottom screen's display owns its surface but writes no pixels, so the
- * bottom screen is the host's: the profile overlay in PROFILE=1 builds, otherwise black. Each vblank
+ * The runtime draws both screens through CPU displays (kits/dsi/runtime/display.c), and each display
+ * writes its flushed rectangles to its screen. A PROFILE=1 build gives the bottom screen to the
+ * profile overlay instead: its display has no screen, so the overlay is the only thing there. Each vblank
  * runs one frame: advance the core and the guest, then present, whose flush converts the changed
  * rectangles into VRAM. The application bundle comes from the ROM's slot (kits/dsi/runtime/bundle.c).
  * The ROM is DSi-only (unit code 0x03): the runtime's code needs the DSi's second load region. */
@@ -17,6 +17,7 @@
 #include "input_source.h"
 #include "package_source.h"
 #include "pocket_profile.h"
+#include "pocket_modules_gen.h"
 #include "pocket_runtime.h"
 #include "profile.h"
 #include "quickjs.h"
@@ -51,10 +52,6 @@ int main(void) {
   return result;
 }
 
-/* The application's natives: the generated bindings define install() when the ROM carries them.
- * Without them the guest sees no native. */
-__attribute__((weak)) void install(JSContext *ctx) { (void)ctx; }
-
 /* A failure is logged to stderr (no console on the DS, so this is for harnesses) and shows a yellow
  * top screen until START. */
 static void fail(const char *message) {
@@ -84,7 +81,13 @@ __attribute__((used, noinline)) int host_main(void) {
   bgInitSub(3, BgType_Bmp16, BgSize_B16_256x256, 0, 0);
   pocket_dsi_display_init(&primary, POCKET_DISPLAY_ROLE_PRIMARY, WIDTH, HEIGHT, bgGetGfxPtr(3), top_pixels,
     POCKET_DISPLAY_ROLE_PRIMARY);
-  pocket_dsi_display_init(&auxiliary, POCKET_DISPLAY_ROLE_AUXILIARY, WIDTH, HEIGHT, NULL,
+  /* The bottom screen shows the runtime's output, or the profile overlay when PROFILE=1 builds draw it. */
+  pocket_dsi_display_init(&auxiliary, POCKET_DISPLAY_ROLE_AUXILIARY, WIDTH, HEIGHT,
+#ifdef POCKET_PROFILE
+    NULL,
+#else
+    (uint16_t *)BG_GFX_SUB,
+#endif
     bottom_pixels, POCKET_DISPLAY_ROLE_AUXILIARY);
 
   const uint8_t *bundle = NULL;
@@ -97,7 +100,7 @@ __attribute__((used, noinline)) int host_main(void) {
   snprintf(failure, sizeof failure, "DSi Runtime initialization failed");
   guest = pocket_dsi_guest_create(HEAP_LIMIT, STACK_LIMIT);
   if (!guest) goto done;
-  install(pocket_dsi_guest_context(guest));
+  if (pocket_modules_has_on_guest_ready()) pocket_modules_on_guest_ready(NULL, pocket_dsi_guest_context(guest));
 
   pocket_runtime_config config;
   memset(&config, 0, sizeof config);

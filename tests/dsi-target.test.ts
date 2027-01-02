@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { isHostTarget } from "@pocketjs/framework/host-config";
+import { defineHostConfig, isHostTarget } from "@pocketjs/framework/host-config";
+import { defineNativeModule } from "../core/index.ts";
 import { createDsiTarget } from "../kits/dsi/index.ts";
 import { nintendoDsi } from "../targets/nintendo-dsi/index.ts";
 
@@ -31,6 +32,14 @@ describe("the Nintendo DSi target", () => {
     expect(HOST.capabilities.some((name: string) => name.startsWith("input.axis"))).toBe(false);
   });
 
+  test("the kit imports the framework only as types at top level: it is an optional peer", () => {
+    for (const file of ["kits/dsi/adapter.ts", "kits/dsi/repack.ts", "kits/dsi/native.ts", "targets/nintendo-dsi/index.ts"]) {
+      const source = readFileSync(resolve(ROOT, file), "utf8");
+      const valueImports = source.split("\n").filter(line => /^import /.test(line) && !/^import type /.test(line) && line.includes("@pocketjs/framework"));
+      expect(valueImports, file).toEqual([]);
+    }
+  });
+
   test("every source input the build declares is a file in this repository", () => {
     const sources = nintendoDsi.build?.sourceInputs;
     expect(Array.isArray(sources)).toBe(true);
@@ -49,6 +58,25 @@ describe("the Nintendo DSi target", () => {
     const features = config.match(/features:\s*\[([^\]]*)\]/)?.[1]?.match(/"([^"]+)"/g)?.map(name => name.slice(1, -1)) ?? [];
     expect(features.length).toBeGreaterThan(0);
     for (const feature of features) expect(HOST.capabilities, feature).toContain(feature);
+  });
+
+  test("the target's enumerable keys are the host contract's, so defineHostConfig accepts it", () => {
+    expect(Object.keys(nintendoDsi).sort()).toEqual(["build", "host", "kind", "root", "title"]);
+    expect(() => defineHostConfig({ host: nintendoDsi })).not.toThrow();
+  });
+
+  test("compose adds native modules: their dsi sources join the build inputs, and the target keeps its recipe", () => {
+    const natives = defineNativeModule({
+      id: "test-natives",
+      root: ROOT,
+      dsi: { sources: ["tests/fixtures/dsi/units.c"], includeDirs: ["tests/fixtures/dsi"] },
+    });
+    const composed = nintendoDsi.compose({ modules: [natives] });
+    expect(composed.id).toBe("nintendo-dsi");
+    expect(composed.build?.genericRuntime?.extension).toBe(".nds");
+    expect(composed.build?.sourceInputs as string[]).toContain(resolve(ROOT, "tests/fixtures/dsi/units.c"));
+    // The target the ROM is built from is not changed by composing another.
+    expect(nintendoDsi.build?.sourceInputs as string[]).not.toContain(resolve(ROOT, "tests/fixtures/dsi/units.c"));
   });
 
   test("createDsiTarget makes a target for another id with the same recipe", () => {

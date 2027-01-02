@@ -11,12 +11,12 @@
 #   OUT               the ROM
 #   OPT, ARCH_MODE    the optimization level and instruction set (-O3 and -marm are the speed build)
 #   PROFILE=1         timing on the bottom screen (-DPOCKET_PROFILE)
-#   APP_NATIVE        optional: an application's native C directory (its platform/dsi/ too)
-#   APP_GEN           optional: the directory of the bindings_gen.c that the app's bindings write
+#   MODULE_SOURCES    optional: the C sources of composed native modules (absolute container paths)
+#   MODULE_INCLUDES   optional: their public include directories (absolute container paths)
+#   MODULE_GEN        the directory of pocket_modules_gen.{h,c}, the generated module dispatcher
+#   MODULE_CFLAGS     optional: the modules' own compiler flags and definitions
 #
-# With APP_NATIVE and APP_GEN the ROM is specific to that application: the bindings define install(),
-# which the host calls on the guest context. Without them the host's weak install() leaves the guest
-# with no natives, and the ROM is the generic runtime.
+# A ROM without modules is the generic runtime: the dispatcher calls nothing.
 
 DEVKITPRO ?= /opt/devkitpro
 DEVKITARM ?= $(DEVKITPRO)/devkitARM
@@ -36,8 +36,10 @@ BUILD_DIR ?= $(CURDIR)/build
 OUT ?= $(BUILD_DIR)/runtime.nds
 ELF := $(BUILD_DIR)/runtime.elf
 PROFILE ?=
-APP_NATIVE ?=
-APP_GEN ?=
+MODULE_SOURCES ?=
+MODULE_INCLUDES ?=
+MODULE_GEN ?=
+MODULE_CFLAGS ?=
 
 OPT ?= -O3
 ARCH_MODE ?= -marm
@@ -49,7 +51,7 @@ CFLAGS := -g $(OPT) -std=gnu11 -Wall -Wextra -ffunction-sections -fdata-sections
   -DCONFIG_VERSION='"pocketdsi"' -D__TM_GMTOFF=tm_gmtoff -include malloc.h \
   -fno-strict-aliasing -funsigned-char \
   -I$(BUILD) -I$(KIT) -I$(PROFILE_DIR) -I$(CONTRACTS) -I$(GUEST)/include \
-  $(if $(APP_NATIVE),-I$(APP_NATIVE)) \
+  $(addprefix -I,$(MODULE_INCLUDES)) $(if $(MODULE_GEN),-I$(MODULE_GEN)) \
   -isystem $(QUICKJS_SOURCE) -isystem $(DEVKITPRO)/libnds/include -isystem $(CALICO)/include
 # The runtime's own sources and the host must compile without warnings. The engine's guest binding
 # and QuickJS are held to the same flags but not to -Werror.
@@ -62,8 +64,8 @@ LDFLAGS := -specs=$(CALICO)/share/ds9.specs $(ARCH) -Wl,--gc-sections -Wl,-Map,$
 KIT_SOURCES := hooks.c atomics.c bundle.c package_source.c display.c present.c input.c input_source.c \
   profile.c guest.c
 OBJECTS := $(addprefix $(BUILD)/,$(KIT_SOURCES:.c=.o)) $(BUILD)/main.o $(BUILD)/engine_guest.o
-APP_SOURCES := $(if $(APP_NATIVE),$(wildcard $(APP_NATIVE)/*.c) $(wildcard $(APP_NATIVE)/platform/dsi/*.c)) $(if $(APP_GEN),$(APP_GEN)/bindings_gen.c)
-APP_OBJECTS := $(addprefix $(BUILD)/app_,$(patsubst %.c,%.o,$(notdir $(APP_SOURCES))))
+# One object per module source, named by its full path so two files with one name do not collide.
+MODULE_OBJECTS := $(foreach s,$(MODULE_SOURCES),$(BUILD)/modules/$(subst /,_,$(basename $(s))).o)
 QUICKJS_OBJECTS := $(addprefix $(BUILD)/quickjs/,quickjs.o cutils.o libregexp.o libunicode.o dtoa.o)
 QUICKJS_LIB := $(BUILD)/libquickjs.a
 # ds9.ld places input files whose names contain .twl. in the DSi-only load region (lma9i, beside
@@ -95,14 +97,11 @@ $(BUILD)/main.o: $(HOST_DIR)/main.c $(wildcard $(KIT)/*.h) $(FLAGS_STAMP) | $(BU
 $(BUILD)/engine_guest.o: $(GUEST)/src/guest.c $(wildcard $(GUEST)/include/*.h) $(FLAGS_STAMP) | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/app_%.o: $(APP_NATIVE)/platform/dsi/%.c $(FLAGS_STAMP) | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
+$(BUILD)/modules:
+	mkdir -p $@
 
-$(BUILD)/app_%.o: $(APP_NATIVE)/%.c $(FLAGS_STAMP) | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
-
-$(BUILD)/app_bindings_gen.o: $(APP_GEN)/bindings_gen.c $(FLAGS_STAMP) | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
+# Each module source compiles with the ROM's flags; the rule is generated per source path.
+$(foreach s,$(MODULE_SOURCES),$(eval $(BUILD)/modules/$(subst /,_,$(basename $(s))).o: $(s) $(FLAGS_STAMP) | $(BUILD)/modules ; $$(CC) $$(CFLAGS) $$(MODULE_CFLAGS) -c $$< -o $$@))
 
 $(BUILD)/quickjs/%.o: $(QUICKJS_SOURCE)/%.c | $(BUILD)/quickjs
 	$(CC) $(QJS_CFLAGS) -c $< -o $@
@@ -113,8 +112,8 @@ $(QUICKJS_LIB): $(QUICKJS_OBJECTS)
 $(RUNTIME_TWL): $(RUNTIME_LIB) | $(BUILD)
 	$(PREFIX)ld -r --whole-archive $< -o $@
 
-$(ELF): $(OBJECTS) $(APP_OBJECTS) $(RUNTIME_TWL) $(QUICKJS_LIB)
-	$(CC) $(LDFLAGS) $(OBJECTS) $(APP_OBJECTS) $(RUNTIME_TWL) $(QUICKJS_LIB) \
+$(ELF): $(OBJECTS) $(MODULE_OBJECTS) $(RUNTIME_TWL) $(QUICKJS_LIB)
+	$(CC) $(LDFLAGS) $(OBJECTS) $(MODULE_OBJECTS) $(RUNTIME_TWL) $(QUICKJS_LIB) \
 	  -L$(DEVKITPRO)/libnds/lib -L$(CALICO)/lib -lnds9 -lcalico_ds9 -lm -o $@
 
 $(OUT): $(ELF)

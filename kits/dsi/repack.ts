@@ -11,11 +11,13 @@
 //
 // kits/dsi/runtime/bundle.h names the same layout; tests/dsi-repack.test.ts holds the constants
 // of both files to agree.
-import { admitRepackBundle, checkIdentity, readRuntime, type RepackInput } from "@pocketjs/framework/repack";
+import type { RepackInput } from "@pocketjs/framework/repack";
 import { writeBannerTitle } from "./banner.ts";
 
 /** The runtime directory's target, in runtime.json. */
 export const DSI_RUNTIME_TARGET = "nintendo-dsi";
+/** The runtime directory's manifest, which lists its files. */
+export const RUNTIME_MANIFEST = "runtime.json";
 /** The generic runtime's ROM inside the runtime directory. */
 export const DSI_RUNTIME_FILE = "runtime.nds";
 export const DSI_BUNDLE_MAGIC = "PKBUNDL1";
@@ -62,6 +64,8 @@ export function writeBundleSlot(rom: Uint8Array, bundle: Uint8Array): Uint8Array
 
 /** The DSi ROM the generic runtime becomes for this application. */
 export async function repackDsi(input: RepackInput): Promise<Uint8Array> {
+  // The framework is an optional peer: it is loaded here, when a ROM is packed, and not when the target is imported.
+  const { admitRepackBundle, checkIdentity, readRuntime } = await import("@pocketjs/framework/repack");
   checkIdentity(input.identity);
   const runtime = await readRuntime(input.runtime, DSI_RUNTIME_TARGET);
   const rom = input.runtime.get(DSI_RUNTIME_FILE);

@@ -13,6 +13,7 @@ export {
   type BridgeFieldKind,
   type CargoModuleSpec,
   type CmakeModuleSpec,
+  type DsiModuleSpec,
   type EspIdfModuleSpec,
   type KindleModuleSpec,
   type ModuleBridgeSpec,
