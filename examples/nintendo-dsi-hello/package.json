@@ -1,0 +1,10 @@
+{
+  "name": "nintendo-dsi-hello",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "pocket check",
+    "runtime": "pocket build --target nintendo-dsi --generic --out build",
+    "pack": "pocket pack --target nintendo-dsi --runtime build/runtime --out build/nintendo-dsi-hello.nds"
+  }
+}

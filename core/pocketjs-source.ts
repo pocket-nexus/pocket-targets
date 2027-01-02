@@ -44,6 +44,7 @@ export const POCKETJS_PLATFORM_PATHS = {
   pocketbook: "engine/ui-surface/Cargo.toml",
   linux: "platforms/linux/drm/Cargo.toml",
   nuvi: "engine/microts-runtime/Cargo.toml",
+  "nintendo-dsi": "programs/sdk/archive/Cargo.toml",
 } as const;
 
 export type PocketJsSourcePlatform = keyof typeof POCKETJS_PLATFORM_PATHS;
@@ -111,7 +112,7 @@ function findFramework(projectDir: string, env: Env): FrameworkDir | undefined {
   }
 }
 
-function cacheRoot(env: Env): string {
+export function cacheRoot(env: Env = process.env): string {
   const explicit = env.POCKETJS_CACHE_DIR?.trim();
   if (explicit) return resolve(explicit);
   const xdg = env.XDG_CACHE_HOME?.trim();

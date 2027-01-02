@@ -35,6 +35,7 @@ dependency.
 | `@pocketjs/targets/kindle-kpw5` | `kindleKpw5` | `kindle-kpw5` | MT8110 | js only (no `mode` option) | `kindleKpw5Peripherals` |
 | `@pocketjs/targets/pocketbook` | `pocketBook` | `pocketbook` | PocketBook firmware (ARM Linux) | js only (no `compose()`) | — |
 | `@pocketjs/targets/m5stack-cardputer-zero` | `m5stackCardputerZeroHdmi` | `m5stack-cardputer-zero-hdmi` | RP3A0 (Raspberry Pi CM0, Linux KMS) | js only (`compose({ program, host, service })`, no `modules`) | — |
+| `@pocketjs/targets/nintendo-dsi` | `nintendoDsi` | `nintendo-dsi` | ARM9 (DSi, libnds) | js only (`compose()` adds native modules) | — |
 | `@pocketjs/targets/garmin-nuvi250` | `garminNuvi250` | `garmin-nuvi250` | ARM926 (Garmin firmware) | aot only (no `compose()`) | — |
 | `@pocketjs/targets/trimui-brick` | `trimuiBrick` | `trimui-brick` | Allwinner A133P (NextUI) | js, aot (`compose({ mode, allowHosts })`, no `modules`) | — |
 
