@@ -146,7 +146,7 @@ flowchart TB
 | ESP32-P4 板子 | PocketJS `rust-toolchain.toml` 固定的 Rust 工具链，并安装 `riscv32imafc-unknown-none-elf` target |
 | SiFli 板子 | [SiFli SDK](https://github.com/OpenSiFli/SiFli-SDK)（设置 `SIFLI_SDK`，或已 source 其 `export.sh`）、`scons`、Rust target `thumbv8m.main-none-eabihf`、[`sftool`](https://github.com/OpenSiFli/sftool) |
 | ArtInChip D125 板子 | ArtInChip Luban-Lite 1.3.3（设置 `LUBAN_LITE_ROOT`，或安装在 `~/luban-lite`）、`scons`、Rust target `riscv32imafc-unknown-none-elf`、`upgcmd`（位于 `$LUBAN_LITE_ROOT/tools/scripts/upgcmd`） |
-| Nintendo DSi | Docker（或 Podman），拉取固定版本的 [devkitARM 镜像](https://hub.docker.com/r/devkitpro/devkitarm)，PocketJS 固定的 Rust 工具链并带 `rust-src` 组件 |
+| Nintendo DSi | Docker（或设置 `POCKETJS_CONTAINER=podman` 使用 Podman），拉取固定版本的 [devkitARM 镜像](https://hub.docker.com/r/devkitpro/devkitarm)，PocketJS 固定的 Rust 工具链并带 `rust-src` 组件 |
 | Kindle Paperwhite 5 | [Zig](https://ziglang.org/)（`zig` 在 `PATH` 中）、Rust target `armv7-unknown-linux-gnueabihf`、已获取 root SSH 访问权限的 Kindle（`ssh kindle`） |
 | PocketBook | [Zig](https://ziglang.org/)、[`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild)、`libclang`、Rust target `armv7-unknown-linux-gnueabi` |
 | CardputerZero（HDMI） | [Zig](https://ziglang.org/)、[`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild)、Rust target `aarch64-unknown-linux-gnu`、开发板的 root SSH 访问 |

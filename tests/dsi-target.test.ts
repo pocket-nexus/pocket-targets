@@ -3,7 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineHostConfig, isHostTarget } from "@pocketjs/framework/host-config";
 import { defineNativeModule } from "../core/index.ts";
-import { createDsiTarget } from "../kits/dsi/index.ts";
+import { assertComposable, containerEngine, createDsiTarget, moduleInputs } from "../kits/dsi/index.ts";
+import { generateAutolinkArtifacts } from "../core/codegen.ts";
 import { nintendoDsi } from "../targets/nintendo-dsi/index.ts";
 
 const ROOT = resolve(import.meta.dir, "..");
@@ -83,5 +84,42 @@ describe("the Nintendo DSi target", () => {
     const other = createDsiTarget({ id: "nintendo-dsi-test", title: "DSi test", root: ROOT, host: "targets/nintendo-dsi/pocket.host.json" });
     expect(other.id).toBe("nintendo-dsi-test");
     expect(other.build?.genericRuntime?.extension).toBe(".nds");
+  });
+});
+
+describe("composing native modules", () => {
+  const hooks = (hooks: Record<string, string>) => defineNativeModule({ id: "hooked", root: ROOT, hooks });
+
+  test("the DSi loop's hooks are accepted; the others are refused by name", () => {
+    expect(() => assertComposable([hooks({ init: "a", onGuestReady: "b", beforeFrame: "c", afterFrame: "d" })])).not.toThrow();
+    for (const name of ["buttons", "beforePresent", "onAppStart", "onRequest"]) {
+      expect(() => assertComposable([hooks({ [name]: "x" })]), name).toThrow(name);
+    }
+  });
+
+  test("modules that provide pak assets are refused", () => {
+    const assets = defineNativeModule({ id: "baker", root: ROOT, assets: [() => []] });
+    expect(() => assertComposable([assets])).toThrow("pak assets");
+  });
+
+  test("a module's sources, includes and flags appear once however many modules name them", () => {
+    const shared = { sources: ["tests/fixtures/dsi/units.c"], includeDirs: ["tests/fixtures/dsi"], cflags: ["-DX=1"] };
+    const a = defineNativeModule({ id: "a", root: ROOT, dsi: shared });
+    const b = defineNativeModule({ id: "b", root: ROOT, dsi: shared });
+    const inputs = moduleInputs([a, b]);
+    expect(inputs.sources).toEqual([resolve(ROOT, "tests/fixtures/dsi/units.c")]);
+    expect(inputs.includes).toEqual([resolve(ROOT, "tests/fixtures/dsi")]);
+    expect(inputs.cflags).toEqual(["-DX=1"]);
+  });
+
+  test("the dsi platform emits the dispatcher, and not the Cargo manifest", () => {
+    const files = generateAutolinkArtifacts([hooks({ init: "a" })], "dsi");
+    expect([...files.keys()].sort()).toEqual(["pocket_modules_gen.c", "pocket_modules_gen.h"]);
+    expect(files.get("pocket_modules_gen.c")).toContain("pocket_modules_init");
+  });
+
+  test("the container engine is Docker unless POCKETJS_CONTAINER names another", () => {
+    expect(containerEngine({})).toBe("docker");
+    expect(containerEngine({ POCKETJS_CONTAINER: "podman" })).toBe("podman");
   });
 });

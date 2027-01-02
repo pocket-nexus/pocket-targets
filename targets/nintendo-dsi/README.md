@@ -5,7 +5,7 @@ The DSi runs PocketJS's C runtime on the ARM9 (libnds), over the C SDK archive's
 | | |
 |---|---|
 | Processor | ARM9 (ARMv5TE, ARM946E-S), with the DSi's second load region |
-| Screens | Two 256×192 screens. The application draws the top; the bottom is the host's |
+| Screens | Two 256×192 screens, each with its own runtime display. Normal builds show the runtime's output on both; `PROFILE=1` gives the bottom screen to the timing overlay |
 | Pixels | RGB565 surfaces from the runtime, converted to the screens' 15-bit pixels on flush |
 | Input | Buttons (A/B/X/Y, shoulders, D-pad, Start, Select) and one touch contact. No analog axes |
 | Audio | Not claimed |
@@ -44,13 +44,14 @@ const natives = defineNativeModule({
 export const myDsi = nintendoDsi.compose({ modules: [natives] });
 ```
 
-The hook has the signature `void fn(void *context, struct JSContext *js_ctx)`, and it runs once the QuickJS guest exists, before the application boots. The `headers` list names the header that declares the hook, so the dispatcher can call it. Module sources are compiled with the ROM's flags, plus `cflags` and `defines` from the module.
+The hook has the signature `void fn(void *context, struct JSContext *js_ctx)`, and it runs once the QuickJS guest exists, before the application boots. The DSi loop also runs `init` (once, before boot), `beforeFrame` (before each tick) and `afterFrame` (after each present). `compose()` refuses the other hooks (`onAppStart`, `beforePresent`, `onRequest`, `buttons`), and modules that provide drivers or pak assets, because the DSi loop does not run them yet. The `headers` list names the header that declares the hook, so the dispatcher can call it. Module sources are compiled with the ROM's flags, plus `cflags` and `defines` from the module.
 
 ## Caveats
 
 - **The TWL header.** Patching the ARM9 image in place leaves the TWL header's ARM9 SHA-1 digests (at `0x300` to `0x363`) as the ROM had them. melonDS runs the ROM regardless. Real DSi hardware may check those digests, and this has not been tested on one. Confirm against the DSi header specification before relying on the ROM there.
 - **The banner.** The repack writes the title and author into version 1 banners only. A newer banner is refused rather than written with stale CRCs.
-- **Bottom screen.** The bottom screen shows the runtime's output in normal builds. Its touch contact is reported to the runtime as the one contact; the host does not separate the two screens' touch.
+- **Touch.** The DS's touch panel is the bottom screen's. Each contact is reported with surface 1, the auxiliary screen, and the host reads one contact per frame.
+- **Container engine.** Docker is the default. Set `POCKETJS_CONTAINER=podman` to use Podman, which takes the same arguments.
 
 ## Performance
 
@@ -96,4 +97,4 @@ The device code (`input.c`, `profile.c`, `host/main.c`) only builds in the conta
 
 - The bundle slot is 512 KiB. A larger application needs a different slot layout.
 - The DS banner's icon is the default one. The repack writes only the title and author.
-- The QuickJS revision is pinned in `kits/dsi/native.ts`. The first build clones it into `~/.cache/pocketjs/sources`.
+- The QuickJS revision is pinned in `kits/dsi/native.ts`. The first build clones it into PocketJS's source cache: `POCKETJS_CACHE_DIR` if set, else `$XDG_CACHE_HOME/pocketjs`, else `~/.cache/pocketjs`.
